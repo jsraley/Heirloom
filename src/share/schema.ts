@@ -79,6 +79,8 @@ class Session {
   private readonly models = new Map<string, Model>();
   /** Strings already coded, so repeats (the same grower) cost a few bits. */
   private readonly strings: string[] = [];
+  /** Ids already coded (packed or not), so a repeated grower id costs a few bits. */
+  private readonly ids: string[] = [];
 
   constructor(readonly c: Coder) {}
 
@@ -147,10 +149,24 @@ class Session {
   }
 
   id(value: string | undefined): string {
+    // Checked before packing: real ids are packable, and the same grower id
+    // repeats down a lineage.
+    const seen = value === undefined ? -1 : this.ids.indexOf(value);
+    if (this.flag('id.repeat', seen >= 0)) {
+      const out = this.ids[this.uint('id.index', seen)];
+      if (out === undefined) throw new MalformedError('bad id reference');
+      return out;
+    }
     const packable = value !== undefined && PACKED_ID.test(value);
-    if (!this.flag('id.packed', packable)) return this.string(value);
-    const bytes = (packable && fromBase64Url(value)) || new Uint8Array(9);
-    return toBase64Url(Uint8Array.from({ length: 9 }, (_, i) => this.c.raw(8, bytes[i] ?? 0)));
+    const out = this.flag('id.packed', packable)
+      ? toBase64Url(
+          Uint8Array.from({ length: 9 }, (_, i) =>
+            this.c.raw(8, ((packable && fromBase64Url(value)) || new Uint8Array(9))[i] ?? 0),
+          ),
+        )
+      : this.string(value);
+    this.ids.push(out);
+    return out;
   }
 
   list<T>(name: string, items: T[] | undefined, max: number, item: (value?: T) => T): T[] {
@@ -213,6 +229,9 @@ function nodes(s: Session, list: StemNode[] | undefined): StemNode[] {
   let lengthCount = 0;
 
   return s.list('nodes', list, LIMITS.nodes, (n) => {
+    if (n && (!Number.isInteger(n.id) || (n.parent !== null && !Number.isInteger(n.parent)))) {
+      throw new RangeError(`share: node ids must be whole numbers, got ${n.id} / ${n.parent}`);
+    }
     // Ids usually count up, and a parent is usually the node just before.
     const id = previousId + 1 + s.c.int(s.m('node.id'), n ? n.id - previousId - 1 : 0);
     const parent = s.flag('node.hasParent', n !== undefined && n.parent !== null)

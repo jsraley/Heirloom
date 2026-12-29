@@ -9,7 +9,7 @@ import {
   type PlantState,
   type ShowcasePayload,
 } from '../core';
-import { allFixtures, fixtureGenes, largest } from '../core/fixtures';
+import { allFixtures, fixtureGenes, healthy, largest } from '../core/fixtures';
 import { crc32, fromBase64Url, toBase64Url } from './bytes';
 import {
   buildShareUrl,
@@ -167,7 +167,9 @@ describe('showcase round trip', () => {
   });
 
   it('keeps hoursUnattended, including very long neglect', () => {
-    for (const hours of [0, 47.99, 48.01, 100_000.25]) {
+    // A dormant plant always has hoursUnattended > 0 (see PlantCondition).
+    expect(roundTrip(healthy).condition.hoursUnattended).toBe(healthy.condition.hoursUnattended);
+    for (const hours of [0.01, 47.99, 48.01, 100_000.25]) {
       const plant = structuredClone(allFixtures.dormant);
       plant.condition.hoursUnattended = hours;
       expect(roundTrip(plant).condition.hoursUnattended).toBe(hours);
@@ -267,6 +269,16 @@ describe('size budgets', () => {
   // 200 characters. This pins the worst case so it does not quietly grow.
   it('bounds a cutting link with a full ancestry of long names', () => {
     expect(link(cutting(MAX_LINEAGE)).length).toBeLessThanOrEqual(620);
+  });
+
+  it('stores a repeated real (packable) grower id only once', () => {
+    const own = largest.lineage.map((a) => ({ ...a, growerId: 'Ab3_x9QzLk2P', growerName: 'Sam' }));
+    const repeated = encodeCutting(cutting(8, { lineage: own })).length;
+    expect(repeated).toBeLessThan(encodeCutting(cutting(8)).length * 0.7);
+    const decoded = decodeCutting(encodeCutting(cutting(8, { lineage: own })));
+    expect(decoded.ok && decoded.value.lineage.every((a) => a.growerId === 'Ab3_x9QzLk2P')).toBe(
+      true,
+    );
   });
 
   it('stores a repeated grower only once', () => {
@@ -419,5 +431,29 @@ describe('links', () => {
       result: { ok: false, error: 'malformed' },
     });
     expect(parseShareHash('#v=%20nope')?.result.ok).toBe(false);
+  });
+});
+
+describe('bad numbers while encoding', () => {
+  const withNode = (change: (n: { id: number; parent: number | null }) => void) => {
+    const plant = structuredClone(healthy);
+    change(plant.structure.nodes[3]!);
+    return { formatVersion: FORMAT_VERSION, plant };
+  };
+
+  it.each([
+    ['an infinite node id', withNode((n) => (n.id = Infinity))],
+    ['a NaN node id', withNode((n) => (n.id = NaN))],
+    ['an infinite parent', withNode((n) => (n.parent = Infinity))],
+    ['a fractional node id', withNode((n) => (n.id = 3.5))],
+  ])('throws RangeError (instead of hanging or writing 0) for %s', (_name, payload) => {
+    expect(() => encodeShowcase(payload)).toThrow(RangeError);
+  });
+
+  it('throws RangeError for a seed that is not a uint32', () => {
+    for (const seed of [-1, 2 ** 32, NaN, 1.5]) {
+      const genes = { ...healthy.genes, seed };
+      expect(() => encodeCutting(cutting(0, { genes }))).toThrow(RangeError);
+    }
   });
 });

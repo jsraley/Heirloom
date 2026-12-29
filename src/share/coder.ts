@@ -51,6 +51,7 @@ export abstract class Coder {
 
   /** An incompressible unsigned integer of up to 53 bits, high bit first. */
   raw(bits: number, value: number): number {
+    checkWritable(value, 2 ** bits - 1);
     let out = 0;
     for (let i = bits - 1; i >= 0; i--) out = out * 2 + this.rawBit(Math.floor(value / 2 ** i) % 2);
     return out;
@@ -68,6 +69,7 @@ export abstract class Coder {
    * leading one. The high bits are modelled, the noisy low bits less so.
    */
   uint(model: Model, value: number): number {
+    checkWritable(value, 2 ** MAX_UINT_BITS - 1);
     let length = 0;
     while (2 ** length <= value) length++;
     length = this.tree(model, 6, length);
@@ -91,6 +93,18 @@ export abstract class Coder {
 }
 
 const MAX_UINT_BITS = 52;
+
+/**
+ * Values handed to the coder must be whole numbers in range. Without this a
+ * NaN would silently become 0 and Infinity would loop forever. The Decoder is
+ * always handed placeholders (0), so this only ever fires while encoding, and
+ * encoding is allowed to throw RangeError.
+ */
+function checkWritable(value: number, max: number): void {
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new RangeError(`share: cannot encode ${value} (expected a whole number 0..${max})`);
+  }
+}
 
 export class Encoder extends Coder {
   private readonly out: number[] = [];
