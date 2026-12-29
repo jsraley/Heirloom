@@ -29,6 +29,7 @@ import { shouldAutosave, shouldSimulate } from './autosave';
 import { capResolution, fitPlant } from './fit';
 import { DEFAULT_PLAYER_NAME } from './names';
 import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
+import { openedLink } from './links';
 import { createSharing } from './sharing';
 
 /**
@@ -162,9 +163,18 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     },
     setPendingCutting: (cutting) => {
       pendingCutting = cutting;
-      refresh();
+      // The offer is over. If it wasn't planted, an empty sill gets its starter.
+      if (cutting === null && file.plants.length === 0) giveStarter();
+      else refresh();
     },
   });
+
+  function giveStarter(): void {
+    act(
+      () => addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() }),
+      'That didn’t work. Please try again.',
+    );
+  }
 
   function refresh(): void {
     ui.update({ save: file, selectedPlantId, pendingCutting, dev });
@@ -320,7 +330,11 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   // Catch up first: a starter added to an old, empty save must not be aged
   // through the time the game was closed.
   advance();
-  file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  // Someone arriving with a friend's cutting gets it as their first plant, in
+  // the first pot, instead of a starter. If they decline it, the starter comes then.
+  if (openedLink(window.location.hash)?.kind !== 'cutting') {
+    file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  }
   persist();
   refresh();
   // Saving can stop the game (reset or upgraded elsewhere): then start nothing,

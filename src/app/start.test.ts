@@ -605,6 +605,55 @@ describe('sharing', () => {
     expect(dialog('cutting')).toBeNull();
   });
 
+  describe('arriving with a cutting', () => {
+    // A friend's link, for a species the game knows.
+    const arrivalHash = () => cuttingHash(twoPots());
+    const decline = () => click('[data-dialog="cutting"] .hl-row button[type="button"]');
+
+    it('makes the cutting the first plant, with no starter', () => {
+      const hash = arrivalHash();
+      const storage = memoryStorage();
+      visit(hash);
+      boot(storage);
+      expect(stored(storage).plants).toHaveLength(0);
+      expect(dialog('cutting')).not.toBeNull();
+      accept();
+      const file = stored(storage);
+      expect(file.plants).toHaveLength(1);
+      expect(file.plants[0]).toMatchObject({ generation: 1, name: 'Moss' });
+      expect(file.windowsill.slots[0]!.plantId).toBe(file.plants[0]!.id);
+    });
+
+    it('gives the starter if the cutting is declined', () => {
+      const hash = arrivalHash();
+      const storage = memoryStorage();
+      visit(hash);
+      boot(storage);
+      decline();
+      const file = stored(storage);
+      expect(file.plants).toHaveLength(1);
+      expect(file.plants[0]!.generation).toBe(0);
+      expect(file.windowsill.slots[0]!.plantId).toBe(file.plants[0]!.id);
+    });
+
+    it('gives the starter if the link is broken', () => {
+      const storage = memoryStorage();
+      visit('#c=AWNub3QtYS1yZWFsLWxpbms');
+      boot(storage);
+      expect(stored(storage).plants).toHaveLength(1);
+    });
+
+    it('keeps the pot free if the page closes first, and offers the cutting again', () => {
+      const hash = arrivalHash();
+      const storage = memoryStorage();
+      visit(hash);
+      boot(storage)();
+      boot(storage);
+      expect(stored(storage).plants).toHaveLength(0);
+      expect(dialog('cutting')).not.toBeNull();
+    });
+  });
+
   it('plants a cutting link in the free pot and clears the hash', () => {
     const storage = twoPots();
     visit(cuttingHash(storage));
