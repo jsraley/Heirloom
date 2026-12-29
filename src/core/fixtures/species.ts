@@ -33,5 +33,5 @@ export const fixtureSpecies: SpeciesDef = {
     dormancyAfterHours: 48,
   },
   flowering: { minAgeHours: 24 * 6, minVigor: 0.75, sustainHours: 36 },
-  mutation: { drift: 0.05, rareChance: 0.03, rare: ['variegated-sport', 'curly-leaf'] },
+  mutation: { drift: 0.05, rareChance: 0.03, rare: ['variegated-sport', 'giant-leaf'] },
 };

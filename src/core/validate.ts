@@ -67,6 +67,9 @@ export function validatePlant(plant: PlantState): string[] {
   unit('turgor', c.turgor);
   unit('vigor', c.vigor);
   for (const [k, v] of Object.entries(c.stress)) unit(`stress.${k}`, v);
+  if (!(c.hoursUnattended >= 0) || !Number.isFinite(c.hoursUnattended)) {
+    problems.push('condition.hoursUnattended must be a finite number ≥ 0');
+  }
 
   unit('flowering.progress', plant.flowering.progress);
   if (!(plant.pot.size >= 1) || !Number.isInteger(plant.pot.size)) {

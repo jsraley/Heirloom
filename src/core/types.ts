@@ -169,7 +169,18 @@ export interface PlantCondition {
     highLight: Unit;
     rootBound: Unit;
   };
-  /** Set after long neglect: the plant stops getting worse until cared for. */
+  /**
+   * Game hours since the player last cared for this plant (any PlantAction).
+   * The sim adds dtHours in tick and resets it to 0 in applyAction, for any
+   * care. Accumulating keeps it independent of how catch-up splits time.
+   */
+  hoursUnattended: number;
+  /**
+   * Set once hoursUnattended passes species.needs.dormancyAfterHours: the plant
+   * stops getting worse. Any care resets hoursUnattended, but a dormant plant
+   * only wakes when the care addresses its biggest stress (water for drought,
+   * a move for light, ...), so a dormant plant may have hoursUnattended 0.
+   */
   dormant: boolean;
 }
 
@@ -333,7 +344,16 @@ export interface Environment {
 
 /** Actions on one plant. Handled by sim.applyAction. */
 export type PlantAction =
-  { type: 'water' } | { type: 'rotate' } | { type: 'prune'; nodeId: NodeId } | { type: 'repot' };
+  | { type: 'water' }
+  | { type: 'rotate' }
+  | { type: 'prune'; nodeId: NodeId }
+  | { type: 'repot' }
+  /**
+   * Not a button: src/app sends this after handling a WindowsillAction move,
+   * so moving a pot counts as care (it addresses light stress). Changes nothing
+   * else about the plant; the new light arrives through the next Environment.
+   */
+  | { type: 'moved' };
 
 /** Actions on the windowsill. Handled by src/app. */
 export type WindowsillAction = { type: 'move'; plantId: PlantId; toSlot: number };

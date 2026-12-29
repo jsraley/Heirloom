@@ -13,7 +13,7 @@ const MODULES = ['sim', 'render', 'species', 'share', 'save', 'ui'];
 const reaching = (mods) => `^(\\./)*(\\.\\./)+(\\.\\.?/)*(src/)?(${mods.join('|')})(/|$)`;
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/'] },
+  { ignores: ['dist/', 'node_modules/', 'coverage/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   prettier,

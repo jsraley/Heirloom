@@ -34,6 +34,7 @@ const healthyCondition: PlantCondition = {
   turgor: 1,
   vigor: 0.85,
   stress: { drought: 0, overwater: 0, lowLight: 0, highLight: 0, rootBound: 0 },
+  hoursUnattended: 3,
   dormant: false,
 };
 
@@ -164,6 +165,7 @@ export const thirsty = plant('fxThirsty001', 'Parched', {
   condition: {
     ...healthyCondition,
     soilMoisture: 0.04,
+    hoursUnattended: 30,
     turgor: 0.2,
     vigor: 0.4,
     stress: { ...healthyCondition.stress, drought: 0.85 },
@@ -238,6 +240,7 @@ export const dormant = mapLeaves(
       turgor: 0.25,
       vigor: 0.15,
       stress: { ...healthyCondition.stress, drought: 0.9 },
+      hoursUnattended: 60,
       dormant: true,
     },
   }),
@@ -288,7 +291,7 @@ export const largest = (() => {
     genes: {
       ...fixtureGenes,
       variegation: { pattern: 'speckled', amount: 0.55 },
-      mutations: ['variegated-sport', 'curly-leaf'],
+      mutations: ['variegated-sport', 'giant-leaf'],
     },
     generation: 12,
     // Distinct names and random-looking ids, so text doesn't compress away.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthy } from './fixtures/plants';
+import { allFixtures, healthy } from './fixtures/plants';
 import { validatePlant } from './validate';
 
 const broken = (f: (p: typeof healthy) => void) => {
@@ -43,6 +43,7 @@ describe('validatePlant', () => {
 
   it('catches NaN and non-finite numbers', () => {
     expect(broken((p) => (p.ageHours = NaN)).join()).toMatch(/ageHours/);
+    expect(broken((p) => (p.condition.hoursUnattended = -1)).join()).toMatch(/hoursUnattended/);
     expect(broken((p) => (p.generation = NaN)).join()).toMatch(/generation/);
     expect(broken((p) => (p.generation = 1.5)).join()).toMatch(/generation/);
     expect(broken((p) => (p.pot.size = NaN)).join()).toMatch(/pot.size/);
@@ -51,5 +52,11 @@ describe('validatePlant', () => {
     expect(broken((p) => (p.structure.nodes[2]!.angle = NaN)).join()).toMatch(/angle/);
     expect(broken((p) => (p.structure.nodes[2]!.bornAtHours = NaN)).join()).toMatch(/bornAtHours/);
     expect(broken((p) => (p.structure.nodes[2]!.length = NaN)).join()).toMatch(/length/);
+  });
+
+  it('accepts a dormant plant that was just cared for (hoursUnattended 0)', () => {
+    const p = structuredClone(allFixtures.dormant);
+    p.condition.hoursUnattended = 0;
+    expect(validatePlant(p)).toEqual([]);
   });
 });

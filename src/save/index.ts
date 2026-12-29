@@ -190,8 +190,13 @@ export function migrateAndRepair(raw: unknown): { file: SaveFile; repaired: bool
   if (!isSaveSkeleton(data)) throw new Error('Save does not have the expected shape');
   let repaired = false;
 
+  // Saves from before PlantCondition.hoursUnattended existed. There are no
+  // released saves yet, so this is filled in rather than versioned; once the
+  // game ships, a change like this must bump FORMAT_VERSION with a migration.
+  const upgraded = (data.plants as unknown[]).map(fillHoursUnattended);
+
   const seen = new Set<string>();
-  const plants = (data.plants as unknown[]).filter((p): p is PlantState => {
+  const plants = upgraded.filter((p): p is PlantState => {
     const ok = isPlant(p) && !seen.has(p.id);
     if (ok) seen.add(p.id);
     else repaired = true;
@@ -226,6 +231,19 @@ function isSlot(v: unknown): boolean {
     typeof v.unlocked === 'boolean' &&
     (v.plantId === null || typeof v.plantId === 'string')
   );
+}
+
+/**
+ * Pre-release saves have no hoursUnattended. A dormant plant gets a value past
+ * any species' dormancy threshold (so it stays dormant until helped); an awake
+ * plant starts counting from 0.
+ */
+export const FILLED_DORMANT_HOURS = 24 * 7;
+
+function fillHoursUnattended(p: unknown): unknown {
+  if (!isObject(p) || !isObject(p.condition) || 'hoursUnattended' in p.condition) return p;
+  const hours = p.condition.dormant === true ? FILLED_DORMANT_HOURS : 0;
+  return { ...p, condition: { ...p.condition, hoursUnattended: hours } };
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -265,7 +283,7 @@ function isPlant(v: unknown): v is PlantState {
     structure.nodes.every((n) => isObject(n) && allFinite(n, ['id', 'angle', 'length'])) &&
     allFinite(structure, ['nextNodeId', 'rootFullness']) &&
     isObject(condition) &&
-    allFinite(condition, ['soilMoisture', 'lightExposure', 'turgor', 'vigor']) &&
+    allFinite(condition, ['soilMoisture', 'lightExposure', 'turgor', 'vigor', 'hoursUnattended']) &&
     isObject(condition.stress) &&
     typeof condition.dormant === 'boolean' &&
     isObject(pot) &&
