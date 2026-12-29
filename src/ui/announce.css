@@ -1,24 +1,24 @@
-/* Below dialogs (z-index 10), so it never covers their buttons. */
+/*
+ * In the page, above everything else, not floating over it: news may stay a
+ * while, and it must never cover the care buttons.
+ */
 .hl-app .hl-news {
-  position: fixed;
-  bottom: calc(0.75rem + env(safe-area-inset-bottom));
-  left: 50%;
-  z-index: 5;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   align-items: center;
   width: calc(100% - 2rem);
   max-width: 28rem;
-  max-height: 50vh;
+  max-height: 40vh;
   overflow-y: auto;
+  margin: calc(0.75rem + env(safe-area-inset-top)) auto 0;
   padding: 1rem;
   border: 2px solid var(--wood);
   border-radius: 1.25rem;
   background: var(--card);
   box-shadow: 0 0.5rem 1.5rem rgb(47 59 47 / 25%);
   text-align: center;
-  transform: translateX(-50%);
 }
 
 .hl-app .hl-news ul {
@@ -32,7 +32,17 @@
   margin-top: 0.5rem;
 }
 
-/* Hidden visually, not removed: the live region must stay in the page. */
+/*
+ * Takes no space and isn't seen, but stays in the page: the live region must
+ * exist before the first news, so screen readers announce it.
+ */
 .hl-app .hl-news-empty {
-  visibility: hidden;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
 }

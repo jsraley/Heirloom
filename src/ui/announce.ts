@@ -27,7 +27,8 @@ export function createAnnouncer(root: HTMLElement): Announcer {
     el('div', { role: 'status', 'aria-live': 'polite' }, list),
     dismiss,
   );
-  (root.querySelector('.hl-app') ?? root).append(card);
+  // First, so it sits above the page and pushes it down rather than covering it.
+  (root.querySelector('.hl-app') ?? root).prepend(card);
   return {
     announce(message) {
       list.append(el('li', {}, message));
