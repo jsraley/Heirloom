@@ -1,0 +1,276 @@
+import { rng } from '../rng';
+import {
+  FORMAT_VERSION,
+  type Genes,
+  type PlantCondition,
+  type PlantState,
+  type StemNode,
+} from '../types';
+import { fixtureSpecies } from './species';
+
+/**
+ * Hand-made plants covering every visible state, so the renderer, codec and
+ * UI can be built and tested without the real sim. All deterministic.
+ */
+
+export const fixtureGenes: Genes = {
+  seed: 1234567,
+  leafShape: 0.2,
+  leafSize: 0.5,
+  leafHue: 0.5,
+  leafSaturation: 0.5,
+  leafLightness: 0.5,
+  variegation: { pattern: 'none', amount: 0 },
+  bushiness: 0.5,
+  branching: 0.4,
+  phototropism: 0.5,
+  mutations: [],
+};
+
+const healthyCondition: PlantCondition = {
+  soilMoisture: 0.55,
+  lightExposure: 0.55,
+  turgor: 1,
+  vigor: 0.85,
+  stress: { drought: 0, overwater: 0, lowLight: 0, highLight: 0, rootBound: 0 },
+  dormant: false,
+};
+
+interface VineOptions {
+  /** Nodes on the main stem, not counting the root. */
+  mainNodes: number;
+  /** Side branch: from which main-stem node index, and how many nodes. */
+  branch?: { at: number; nodes: number };
+  internode: number;
+  /** Nodes at each tip whose leaves are still unfurling. */
+  unfurling?: number;
+  seed?: number;
+}
+
+/** Builds a trailing vine: rises, then arches over toward the light side (+x). */
+export function buildVine(o: VineOptions): Pick<PlantState, 'structure'> & { ageHours: number } {
+  const r = rng(o.seed ?? 42);
+  const nodes: StemNode[] = [];
+  let nextId = 0;
+  const hoursPerNode = 16;
+  const add = (parent: number | null, angle: number, length: number, born: number): StemNode => {
+    const n: StemNode = {
+      id: nextId++,
+      parent,
+      angle,
+      length,
+      thickness: 0.35,
+      bornAtHours: born,
+      leaf: null,
+      flower: null,
+      bud: 'dormant',
+    };
+    nodes.push(n);
+    return n;
+  };
+  const root = add(null, 0, 0, 0);
+  root.bud = 'spent';
+
+  const grow = (from: StemNode, count: number, startAngle: number, startHour: number) => {
+    let prev = from;
+    const chain: StemNode[] = [];
+    for (let i = 0; i < count; i++) {
+      const angle = (i === 0 ? startAngle : 0.12) + r.range(-0.05, 0.05);
+      const n = add(
+        prev.id,
+        angle,
+        o.internode * r.range(0.85, 1.15),
+        startHour + i * hoursPerNode,
+      );
+      n.thickness = Math.max(0.12, 0.35 - i * 0.01);
+      n.leaf = {
+        size: 1,
+        side: i % 2 === 0 ? 1 : -1,
+        angle: 0.9 + r.range(-0.15, 0.15),
+        health: 1,
+        yellowing: 0,
+        scorch: 0,
+      };
+      chain.push(n);
+      prev = n;
+    }
+    const unfurling = o.unfurling ?? 2;
+    chain.slice(-unfurling).forEach((n, i, arr) => {
+      if (n.leaf) n.leaf.size = (i + 1) / (arr.length + 1);
+    });
+    if (prev !== from) prev.bud = 'tip';
+    return chain;
+  };
+
+  const main = grow(root, o.mainNodes, 0.05, hoursPerNode);
+  if (o.branch) {
+    const at = main[o.branch.at];
+    if (at) {
+      at.bud = 'spent';
+      grow(at, o.branch.nodes, -0.6, at.bornAtHours + 48);
+    }
+  }
+  const ageHours = Math.max(...nodes.map((n) => n.bornAtHours)) + hoursPerNode / 2;
+  return { structure: { nodes, nextNodeId: nextId, rootFullness: 0.4 }, ageHours };
+}
+
+function plant(id: string, name: string, overrides: Partial<PlantState>): PlantState {
+  const vine = buildVine({ mainNodes: 20, branch: { at: 6, nodes: 8 }, internode: 2.6 });
+  return {
+    formatVersion: FORMAT_VERSION,
+    id,
+    name,
+    speciesId: fixtureSpecies.id,
+    genes: fixtureGenes,
+    plantedAt: Date.UTC(2026, 11, 1),
+    ageHours: vine.ageHours,
+    structure: vine.structure,
+    condition: healthyCondition,
+    pot: { size: 2, facing: 1 },
+    flowering: { progress: 0.3, bloomCount: 0 },
+    growerId: 'fixturePlayer',
+    growerName: 'Sam',
+    generation: 0,
+    lineage: [],
+    ...overrides,
+  };
+}
+
+/** Applies a change to every leaf of a structure copy. */
+function mapLeaves(
+  p: PlantState,
+  f: (leaf: NonNullable<StemNode['leaf']>, n: StemNode, i: number) => void,
+): PlantState {
+  const copy = structuredClone(p);
+  copy.structure.nodes.forEach((n, i) => n.leaf && f(n.leaf, n, i));
+  return copy;
+}
+
+const seedlingVine = buildVine({ mainNodes: 4, internode: 1.6, unfurling: 2 });
+export const seedling = plant('fxSeedling01', 'Sprout', {
+  ageHours: seedlingVine.ageHours,
+  structure: { ...seedlingVine.structure, rootFullness: 0.1 },
+  pot: { size: 1, facing: 1 },
+  flowering: { progress: 0, bloomCount: 0 },
+});
+
+export const healthy = plant('fxHealthy001', 'Fern Gully', {});
+
+export const thirsty = plant('fxThirsty001', 'Parched', {
+  condition: {
+    ...healthyCondition,
+    soilMoisture: 0.04,
+    turgor: 0.2,
+    vigor: 0.4,
+    stress: { ...healthyCondition.stress, drought: 0.85 },
+  },
+});
+
+export const overwatered = mapLeaves(
+  plant('fxSoggy00001', 'Soggy', {
+    condition: {
+      ...healthyCondition,
+      soilMoisture: 0.97,
+      turgor: 0.7,
+      vigor: 0.45,
+      stress: { ...healthyCondition.stress, overwater: 0.75 },
+    },
+  }),
+  // Older (lower) leaves yellow first.
+  (leaf, n) => {
+    leaf.yellowing = n.bornAtHours < 150 ? 0.6 : 0.15;
+  },
+);
+
+const leggyVine = buildVine({ mainNodes: 12, internode: 5.5, seed: 7 });
+export const leggy = mapLeaves(
+  plant('fxLeggy00001', 'Stretch', {
+    ageHours: leggyVine.ageHours,
+    structure: leggyVine.structure,
+    condition: {
+      ...healthyCondition,
+      lightExposure: 0.08,
+      vigor: 0.5,
+      stress: { ...healthyCondition.stress, lowLight: 0.8 },
+    },
+  }),
+  (leaf) => {
+    leaf.size = Math.min(leaf.size, 0.6);
+  },
+);
+
+export const scorched = mapLeaves(
+  plant('fxScorched01', 'Crispy', {
+    condition: {
+      ...healthyCondition,
+      lightExposure: 0.98,
+      vigor: 0.5,
+      stress: { ...healthyCondition.stress, highLight: 0.8 },
+    },
+  }),
+  (leaf) => {
+    if (leaf.side === 1) leaf.scorch = 0.6;
+  },
+);
+
+export const rootBound = (() => {
+  const p = plant('fxRootBound1', 'Cramped', {
+    pot: { size: 1, facing: 1 },
+    condition: {
+      ...healthyCondition,
+      vigor: 0.45,
+      stress: { ...healthyCondition.stress, rootBound: 0.8 },
+    },
+  });
+  p.structure.rootFullness = 1.3;
+  return p;
+})();
+
+export const dormant = mapLeaves(
+  plant('fxDormant001', 'Sleepy', {
+    condition: {
+      ...healthyCondition,
+      soilMoisture: 0.02,
+      turgor: 0.25,
+      vigor: 0.15,
+      stress: { ...healthyCondition.stress, drought: 0.9 },
+      dormant: true,
+    },
+  }),
+  (leaf, _n, i) => {
+    leaf.health = i % 3 === 0 ? 0.3 : 0.7;
+    leaf.yellowing = i % 3 === 0 ? 0.5 : 0.1;
+  },
+);
+
+export const flowering = (() => {
+  const p = plant('fxFlowering1', 'Bloom', {
+    flowering: { progress: 1, bloomCount: 1 },
+    condition: { ...healthyCondition, vigor: 0.95 },
+    genes: { ...fixtureGenes, variegation: { pattern: 'marbled', amount: 0.35 } },
+    generation: 2,
+    lineage: [
+      { plantId: 'fxParent0001', plantName: 'Old Faithful', growerId: 'p2', growerName: 'Ana' },
+      { plantId: 'fxGrandpa001', plantName: 'Matriarch', growerId: 'p3', growerName: 'Lee' },
+    ],
+  });
+  const withLeaves = p.structure.nodes.filter((n) => n.leaf);
+  [8, 13, 18].forEach((i, k) => {
+    const n = withLeaves[i];
+    if (n) n.flower = { openness: k === 2 ? 0.4 : 1, bornAtHours: p.ageHours - 20 };
+  });
+  return p;
+})();
+
+/** Every fixture, by name. Handy for dev pages and table-driven tests. */
+export const allFixtures = {
+  seedling,
+  healthy,
+  thirsty,
+  overwatered,
+  leggy,
+  scorched,
+  rootBound,
+  dormant,
+  flowering,
+} satisfies Record<string, PlantState>;
