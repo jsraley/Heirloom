@@ -6,18 +6,21 @@ const SCOPE = `${ORIGIN}/Heirloom/`;
 const HTML = '<script src="/Heirloom/assets/index-abc.js"></script><link href="/elsewhere.css">';
 
 /** Runs the worker against an in-memory cache and network. */
-function worker() {
+function worker(html = HTML) {
   const stored = new Map<string, Response>();
   const network = { online: true };
   const key = (r: string | { url: string }) => (typeof r === 'string' ? r : r.url);
   const fetch = vi.fn(async (r: string | { url: string }) => {
     if (!network.online) throw new Error('offline');
-    return new Response(key(r) === SCOPE ? HTML : `body of ${key(r)}`);
+    return new Response(key(r) === SCOPE ? html : `body of ${key(r)}`);
   });
   const cache = {
     match: async (r: string) => stored.get(key(r))?.clone(),
     put: async (r: string, res: Response) => void stored.set(key(r), res),
+    // Like the real Cache API: a repeated URL rejects the whole batch.
     addAll: async (urls: string[]) => {
+      if (new Set(urls).size !== urls.length)
+        throw new DOMException('duplicate', 'InvalidStateError');
       for (const url of urls) stored.set(url, await fetch(url));
     },
   };
@@ -63,6 +66,16 @@ describe('service worker', () => {
       expect.arrayContaining([SCOPE, `${SCOPE}assets/index-abc.js`, `${SCOPE}icons/icon.svg`]),
     );
     expect(w.stored.has(`${ORIGIN}/elsewhere.css`)).toBe(false);
+  });
+
+  it('installs when the page lists the same built file twice', async () => {
+    const twice =
+      '<link rel="modulepreload" href="/Heirloom/assets/index-abc.js">' +
+      '<script src="/Heirloom/assets/index-abc.js"></script>';
+    const w = worker(twice);
+    await w.lifecycle('install');
+    expect(w.stored.has(`${SCOPE}assets/index-abc.js`)).toBe(true);
+    expect(w.stored.has(SCOPE)).toBe(true);
   });
 
   it('serves the app offline', async () => {

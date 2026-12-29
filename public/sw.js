@@ -19,10 +19,13 @@ const SHELL = [
 const MATCH = { ignoreVary: true };
 
 function assetsOf(html) {
-  return [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+  const urls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
     .map((match) => new URL(match[1], SCOPE))
     .filter((url) => url.href.startsWith(`${SCOPE.href}assets/`))
     .map((url) => url.href);
+  // cache.addAll rejects the whole batch if a URL appears twice (for example a
+  // modulepreload link plus its script tag), which would break offline play.
+  return [...new Set(urls)];
 }
 
 async function cachePage(response) {

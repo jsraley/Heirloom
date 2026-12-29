@@ -60,6 +60,9 @@ export function openCuttingDialog(
     shown = key;
     const previous = chosen()?.value;
     const keep = slots.find((s) => String(s.index) === previous) ?? slots[0];
+    // Rebuilding removes the focused radio; put focus back so keyboard and
+    // screen-reader users stay inside the dialog.
+    const hadFocus = spots.contains(document.activeElement);
     spots.replaceChildren(
       el('legend', {}, 'Choose a pot'),
       ...slots.map((s) => {
@@ -71,6 +74,10 @@ export function openCuttingDialog(
     spots.toggleAttribute('hidden', slots.length === 0);
     full.toggleAttribute('hidden', slots.length > 0);
     validate();
+    if (hadFocus) {
+      const radio = spots.querySelector<HTMLInputElement>('input[name="spot"]:checked');
+      (radio ?? name).focus();
+    }
   };
 
   setFreeSlots(freeSlots);

@@ -241,6 +241,32 @@ describe('cutting dialog', () => {
     expect(b.onDeclineCutting).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps focus inside the dialog when the free spots change', () => {
+    ui.update(state({ pendingCutting: testCutting }));
+    const radio = $<HTMLInputElement>('input[name="spot"]:checked');
+    radio.focus();
+    const more = state({ pendingCutting: testCutting });
+    more.save.windowsill.slots[3]!.unlocked = true;
+    more.save.windowsill.slots[3]!.plantId = null;
+    ui.update(more);
+    expect(root.querySelectorAll('input[name="spot"]').length).toBeGreaterThan(1);
+    const focused = document.activeElement as HTMLInputElement;
+    expect(focused.name).toBe('spot');
+    expect(focused.checked).toBe(true);
+    expect(focused.value).toBe(radio.value);
+    expect(dialog()?.contains(focused)).toBe(true);
+  });
+
+  it('does not steal focus when it was elsewhere in the dialog', () => {
+    ui.update(state({ pendingCutting: testCutting }));
+    nameInput().focus();
+    const more = state({ pendingCutting: testCutting });
+    more.save.windowsill.slots[3]!.unlocked = true;
+    more.save.windowsill.slots[3]!.plantId = null;
+    ui.update(more);
+    expect(document.activeElement).toBe(nameInput());
+  });
+
   it('cannot accept without a name or a free pot', () => {
     ui.update(state({ pendingCutting: testCutting }));
     nameInput().value = ' ';
