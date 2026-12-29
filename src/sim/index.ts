@@ -24,7 +24,7 @@ import { updateFlowering } from './flowering';
 import { addNode, buildTree, grow, segmentLength } from './growth';
 import { updateLeaves } from './leaves';
 import { prune } from './prune';
-import { POT_MAX_SIZE, ROOT_TRIM, STEM, STEP_HOURS, WATER } from './tuning';
+import { CARE, POT_MAX_SIZE, ROOT_TRIM, STEM, STEP_HOURS, WATER } from './tuning';
 
 /** Guards the step count against floating-point error in summed ages. */
 const EPSILON = 1e-6;
@@ -78,9 +78,10 @@ export function applyAction(
   species: SpeciesDef,
 ): PlantState {
   const next = structuredClone(plant);
-  // Any action is care: it restarts the neglect clock and ends dormancy.
+  // Any care restarts the neglect clock, so caring never lets a plant fall
+  // dormant. A dormant plant only wakes when the care helps (owner decision).
   next.condition.hoursUnattended = 0;
-  next.condition.dormant = false;
+  if (helps(plant, action)) next.condition.dormant = false;
   switch (action.type) {
     case 'water': {
       next.condition.soilMoisture = clamp01(
@@ -104,8 +105,38 @@ export function applyAction(
       next.pot.size = bigger;
       break;
     }
+    case 'moved':
+      // Only care: the new light reaches the plant through the next Environment.
+      break;
   }
   return next;
+}
+
+type StressKind = keyof PlantState['condition']['stress'];
+
+/**
+ * Which stresses each action addresses, for waking a dormant plant. Every
+ * stress has at least one fix. Overwatering is fixed by waiting, which a
+ * dormant plant can't do, so any care except more water wakes it to dry out.
+ */
+export const ADDRESSES: Readonly<Record<PlantAction['type'], readonly StressKind[]>> = {
+  water: ['drought'],
+  moved: ['lowLight', 'highLight', 'overwater'],
+  repot: ['rootBound', 'overwater'],
+  rotate: ['overwater'],
+  prune: ['overwater'],
+};
+
+/**
+ * Whether care wakes a dormant plant: it addresses the plant's biggest stress,
+ * or the plant has no notable stress (then any care counts).
+ */
+export function helps(plant: PlantState, action: PlantAction): boolean {
+  const stress = plant.condition.stress;
+  const kinds = Object.keys(stress) as StressKind[];
+  const worst = kinds.reduce((a, b) => (stress[b] > stress[a] ? b : a));
+  if (stress[worst] < CARE.notableStress) return true;
+  return ADDRESSES[action.type].includes(worst);
 }
 
 export interface SeedlingInfo {

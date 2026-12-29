@@ -40,6 +40,33 @@ describe('prune', () => {
     expect(node(later, 7)?.bud).toBe('spent');
   });
 
+  it('lets the side branch lead when the main stem is cut above a branch', () => {
+    const p = prune(plant, 8);
+    expect(node(p, 7)?.bud).toBe('spent');
+    const later = tend(p, good, 24);
+    expect(childrenOf(later, 7).map((n) => n.id)).toEqual([21]);
+  });
+
+  it('ends an open bloom when its flowers are cut off, instead of blooming again at once', () => {
+    let p = structuredClone(plant);
+    p.flowering = { progress: 1, bloomCount: 1 };
+    const flowered = p.structure.nodes.filter((n) => n.id >= 10 && n.leaf).slice(0, 3);
+    for (const n of flowered) n.flower = { openness: 1, bornAtHours: p.ageHours - 2 };
+    p = prune(p, 10);
+    expect(p.flowering.progress).toBe(0);
+    const soon = tend(p, good, 6);
+    expect(soon.flowering.bloomCount).toBe(1);
+    expect(soon.structure.nodes.some((n) => n.flower)).toBe(false);
+  });
+
+  it('keeps an open bloom going when only some flowers are cut', () => {
+    const p = structuredClone(plant);
+    p.flowering = { progress: 1, bloomCount: 1 };
+    node(p, 5)!.flower = { openness: 1, bornAtHours: p.ageHours - 2 };
+    node(p, 12)!.flower = { openness: 1, bornAtHours: p.ageHours - 2 };
+    expect(prune(p, 10).flowering.progress).toBe(1);
+  });
+
   it('nudges buds further below the cut', () => {
     const p = prune(plant, 10);
     expect(node(p, 8)?.budPressure).toBeGreaterThan(0);

@@ -105,6 +105,12 @@ export const FLOWER = {
   perBloom: 3,
 };
 
+/** When care counts as helping (see helps in index.ts). */
+export const CARE = {
+  /** Below this, no stress is notable and any care wakes a dormant plant. */
+  notableStress: 0.25,
+};
+
 export const POT_MAX_SIZE = 5;
 /** Share of the roots kept when a plant already in the largest pot is repotted. */
 export const ROOT_TRIM = 0.6;

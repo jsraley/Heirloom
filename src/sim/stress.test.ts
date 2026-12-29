@@ -89,11 +89,50 @@ describe('dormancy', () => {
     { type: 'water' },
     { type: 'rotate' },
     { type: 'repot' },
+    { type: 'moved' },
     { type: 'prune', nodeId: 20 },
-  ] as const)('is ended by any care: $type', (action) => {
-    const cared = valid(applyAction(asleep, action, species));
-    expect(cared.condition.dormant).toBe(false);
-    expect(cared.condition.hoursUnattended).toBe(0);
+  ] as const)('resets the neglect clock for any care: $type', (action) => {
+    expect(valid(applyAction(asleep, action, species)).condition.hoursUnattended).toBe(0);
+  });
+
+  it('is only ended by care that fixes its biggest problem (thirst)', () => {
+    expect(asleep.condition.stress.drought).toBeGreaterThan(0.5);
+    for (const type of ['rotate', 'repot', 'moved'] as const) {
+      expect(valid(applyAction(asleep, { type }, species)).condition.dormant).toBe(true);
+    }
+    expect(water(asleep).condition.dormant).toBe(false);
+  });
+
+  it('stays dormant, but no worse, when poked without being fixed', () => {
+    const poked = valid(applyAction(asleep, { type: 'rotate' }, species));
+    const later = run(poked, good, 72);
+    expect(later.condition.dormant).toBe(true);
+    expect(leaves(later)).toHaveLength(leaves(asleep).length);
+  });
+
+  it('wakes a dormant plant for light stress by moving it', () => {
+    const dim = structuredClone(asleep);
+    dim.condition.stress = { ...dim.condition.stress, drought: 0, lowLight: 0.8 };
+    expect(valid(applyAction(dim, { type: 'water' }, species)).condition.dormant).toBe(true);
+    expect(valid(applyAction(dim, { type: 'moved' }, species)).condition.dormant).toBe(false);
+  });
+
+  it('wakes a waterlogged dormant plant with any care except more water', () => {
+    const soggy = structuredClone(asleep);
+    soggy.condition.stress = { ...soggy.condition.stress, drought: 0, overwater: 0.8 };
+    expect(water(soggy).condition.dormant).toBe(true);
+    for (const type of ['rotate', 'moved', 'repot'] as const) {
+      expect(valid(applyAction(soggy, { type }, species)).condition.dormant).toBe(false);
+    }
+  });
+
+  it('never lets a cared-for plant fall dormant, even when care cannot fix its stress', () => {
+    let p = allFixtures.healthy;
+    for (let day = 0; day < 6; day++) {
+      p = run(p, dark, 24);
+      p = water(p);
+    }
+    expect(p.condition.dormant).toBe(false);
   });
 
   it('survives repeated neglect without dying', () => {
