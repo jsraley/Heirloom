@@ -13,12 +13,25 @@ const MODULES = ['sim', 'render', 'species', 'share', 'save', 'ui'];
 const reaching = (mods) => `^(\\./)*(\\.\\./)+(\\.\\.?/)*(src/)?(${mods.join('|')})(/|$)`;
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/', '.claude/'] },
+  {
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'coverage/',
+      'playwright-report/',
+      'test-results/',
+      '.claude/',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strict,
   prettier,
   {
     languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: { ...globals.node } },
   },
   {
     files: ['src/core/**/*.ts'],
