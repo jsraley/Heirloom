@@ -101,7 +101,7 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 - Dormancy after about 2 days of neglect: the plant stops getting worse.
 - Flowering when the plant is mature and conditions stay good long enough.
 - `applyAction` for water, move, rotate, prune (removes the subtree and wakes nearby nodes), and repot.
-- **Deterministic:** the same inputs give the same output. A long tick equals many short ticks (within tolerance), which offline catch-up depends on. Use keyed randomness (`randomFor(seed, nodeId, tag)`), never a shared random stream; see CONTRIBUTING rule 5.
+- **Deterministic:** the same inputs give the same output. A long tick equals many short ticks (within tolerance), which offline catch-up depends on. Use keyed randomness (`randomFor(seed, nodeId, tag)`) compared against accumulated pressure (such as `budPressure`), never a shared random stream or a per-tick chance; see CONTRIBUTING rule 5.
 
 **Tests:** determinism, tick-splitting equivalence, each stress state is reachable and recoverable, dormancy cap, prune behavior.
 

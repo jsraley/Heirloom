@@ -85,3 +85,22 @@ describe('randomFor / rngFor', () => {
     expect(forward).toEqual(backward);
   });
 });
+
+describe('the documented cumulative pattern', () => {
+  // Mirrors the example in rng.ts: accumulate pressure, compare once to a fixed threshold.
+  const breaksWithin = (hours: number, step: number, rate: number, nodeId: number) => {
+    const threshold = -Math.log(1 - randomFor(42, nodeId, 1));
+    let pressure = 0;
+    for (let t = 0; t < hours; t += step) {
+      pressure += rate * step;
+      if (pressure >= threshold) return true;
+    }
+    return false;
+  };
+
+  it('gives the same outcome for one long tick and many short ones', () => {
+    for (let id = 0; id < 200; id++) {
+      expect(breaksWithin(6, 6, 0.1, id)).toBe(breaksWithin(6, 1, 0.1, id));
+    }
+  });
+});

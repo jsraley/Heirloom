@@ -65,6 +65,7 @@ export function buildVine(o: VineOptions): Pick<PlantState, 'structure'> & { age
       leaf: null,
       flower: null,
       bud: 'dormant',
+      budPressure: 0,
     };
     nodes.push(n);
     return n;
@@ -290,13 +291,35 @@ export const largest = (() => {
       mutations: ['variegated-sport', 'curly-leaf'],
     },
     generation: 12,
-    lineage: Array.from({ length: MAX_LINEAGE }, (_, i) => ({
-      plantId: `fxAncestor${String(i).padStart(2, '0')}`,
-      plantName: `Great Grand Ancestor Plant Number ${i + 1}`,
-      growerId: `growerPlayer${String(i).padStart(2, '0')}`,
-      growerName: `A Grower With A Long Name ${i + 1}`,
-    })),
+    // Distinct names and random-looking ids, so text doesn't compress away.
+    lineage: [
+      ['Wx7Kq2Lp9Zr4', 'Marigold Over The Radiator', 'b3Ty8Nf1Hs6V', 'Priyanka Ramaswamy'],
+      ['Jd5Qm0Xc8Ae2', 'Grandmother Okonkwo Original', 'Ug4Rk9Wz2Pl7', 'Chidinma Okonkwo-Bell'],
+      ['Fs1Vb6Ny3Gt0', 'Bathroom Shelf Survivor', 'Ze8Mh5Qj0Cx3', 'Mateusz Wiśniewski'],
+      ['Oc9Lw4Ei7Rk1', 'The Office Monstrosity', 'Ka2Dn6Yv1Sb8', 'Ingrid Halvorsen'],
+      ['Py3Hg8Tm5Uz6', 'Cutting From The Café', 'Rl0Xs7Fe4Wq9', 'Tomás Echeverría'],
+      ['Ib6Zc1Ko9Ad4', 'Wedding Centrepiece 2019', 'Vn5Gp3Lu8Hm2', 'Aaliyah Washington'],
+      ['Ml2Ej7Wr0Bs5', 'Dorm Room Legend', 'Hq9Ct4Zx6Nk1', 'Kenji Yamamoto'],
+      ['Sx8Fa3Yi1Ov7', 'Very First Pothos', 'Gd1Uw0Pr5Jl4', 'Siobhán Ní Bhriain'],
+    ]
+      .slice(0, MAX_LINEAGE)
+      .map(([plantId, plantName, growerId, growerName]) => ({
+        plantId: plantId as string,
+        plantName: plantName as string,
+        growerId: growerId as string,
+        growerName: growerName as string,
+      })),
   });
+  // Mixed leaf condition and sizes, the way a real mature plant looks.
+  const r = rng(77);
+  for (const n of p.structure.nodes) {
+    n.budPressure = n.bud === 'dormant' ? r.range(0, 3) : 0;
+    if (!n.leaf) continue;
+    n.leaf.size = Math.min(n.leaf.size, r.range(0.55, 1));
+    n.leaf.health = r.range(0.4, 1);
+    n.leaf.yellowing = r.chance(0.35) ? r.range(0, 0.7) : 0;
+    n.leaf.scorch = r.chance(0.25) ? r.range(0, 0.6) : 0;
+  }
   p.structure.nodes
     .filter((n) => n.leaf)
     .forEach((n, i) => {

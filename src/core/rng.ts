@@ -49,11 +49,18 @@ export function rng(seed: number): Rng {
  *
  * The sim must never draw from a shared random stream: one 6-hour tick and six
  * 1-hour ticks would draw in a different order and grow different plants.
- * Instead, each decision gets its own value from fixed keys, so the same
- * decision always has the same outcome however time is split. For example:
+ * Instead, each decision gets one fixed value from fixed keys.
  *
- *   const breaks = randomFor(plant.genes.seed, node.id, DECISION.branch) < chance;
+ * That fixed value must be compared against something CUMULATIVE, never a
+ * per-tick chance. `randomFor(...) < rate * dtHours` is wrong: a 6-hour tick
+ * and six 1-hour ticks give different answers. Instead, accumulate and compare
+ * once to a fixed threshold:
  *
+ *   node.budPressure += branchRate * vigor * dtHours;
+ *   const threshold = -Math.log(1 - randomFor(plant.genes.seed, node.id, DECISION.branch));
+ *   if (node.budPressure >= threshold) breakBud(node);
+ *
+ * (An exponential threshold makes this behave like a constant hazard rate.)
  * Key decisions by things that don't depend on tick size (seed, node id, a
  * decision tag, an event count), never by tick number.
  */

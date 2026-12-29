@@ -57,6 +57,18 @@ describe('fixtures', () => {
     expect(largest.genes.variegation.pattern).not.toBe('none');
   });
 
+  it('largest is not artificially easy to compress', () => {
+    const leaves = largest.structure.nodes.flatMap((n) => (n.leaf ? [n.leaf] : []));
+    const distinct = (f: (l: (typeof leaves)[number]) => number) =>
+      new Set(leaves.map((l) => f(l).toFixed(2))).size;
+    expect(distinct((l) => l.health)).toBeGreaterThan(30);
+    expect(distinct((l) => l.size)).toBeGreaterThan(30);
+    expect(leaves.some((l) => l.yellowing > 0)).toBe(true);
+    expect(leaves.some((l) => l.scorch > 0)).toBe(true);
+    const names = largest.lineage.map((a) => a.plantName);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it('fixture species uses only known leaf shapes', () => {
     expect(fixtureSpecies.genes.leafShapes.every(isLeafShape)).toBe(true);
   });

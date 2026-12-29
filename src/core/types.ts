@@ -131,6 +131,13 @@ export interface StemNode {
    * - 'spent'   has already branched, or will never grow
    */
   bud: 'tip' | 'dormant' | 'spent';
+  /**
+   * Accumulated pressure for this bud to break (≥ 0). The sim adds
+   * rate × dtHours each tick, and the bud breaks once budPressure passes
+   * a fixed per-node threshold from randomFor. Accumulating makes the outcome
+   * the same however time is split (see randomFor in ./rng.ts).
+   */
+  budPressure: number;
 }
 
 export interface PlantStructure {

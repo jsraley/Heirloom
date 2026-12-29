@@ -33,7 +33,8 @@ npm run check   # typecheck, lint, format check, tests (what CI runs)
 4. **Build against fixtures, not other modules.** `src/core/fixtures/` has a test species and plants covering every visible state (seedling, healthy, thirsty, overwatered, leggy, scorched, root-bound, dormant, flowering), plus `largest`, a worst-case plant at every size limit for size and speed tests. Use them until integration.
 
 5. **Deterministic by default.** Never use `Math.random` or `Date.now`; use the injected `Clock` for time.
-   - **The simulation uses keyed randomness:** `randomFor(plant.genes.seed, node.id, DECISION_TAG)` from `src/core`. It never draws from a shared stream, so one 6-hour tick and six 1-hour ticks grow the same plant. Key decisions by seed, node id, a decision tag or an event count, never by tick number.
+   - **The simulation uses keyed randomness:** `randomFor(plant.genes.seed, node.id, DECISION_TAG)` from `src/core`. It never draws from a shared stream. Key decisions by seed, node id, a decision tag or an event count, never by tick number.
+   - **Compare that fixed value to something cumulative**, such as `StemNode.budPressure`, which grows by `rate × dtHours`. Never compare it to a per-tick chance like `rate × dtHours`, because then a 6-hour tick and six 1-hour ticks would disagree. The pattern is in the comment on `randomFor` in `src/core/rng.ts`.
    - One-off events (new starter genes, taking a cutting) take an `Rng` from `rng(seed)`.
 
 6. **Never mutate inputs.** Functions that change a plant return a new `PlantState`.
