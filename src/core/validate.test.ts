@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { healthy } from './fixtures/plants';
+import { allFixtures, healthy } from './fixtures/plants';
+import { fixtureSpecies } from './fixtures/species';
 import { validatePlant } from './validate';
 
 const broken = (f: (p: typeof healthy) => void) => {
@@ -52,5 +53,24 @@ describe('validatePlant', () => {
     expect(broken((p) => (p.structure.nodes[2]!.angle = NaN)).join()).toMatch(/angle/);
     expect(broken((p) => (p.structure.nodes[2]!.bornAtHours = NaN)).join()).toMatch(/bornAtHours/);
     expect(broken((p) => (p.structure.nodes[2]!.length = NaN)).join()).toMatch(/length/);
+  });
+
+  it('catches dormancy that contradicts hoursUnattended', () => {
+    expect(
+      broken((p) => {
+        p.condition.dormant = true;
+        p.condition.hoursUnattended = 0;
+      }).join(),
+    ).toMatch(/dormant/);
+    const early = structuredClone(healthy);
+    early.condition.dormant = true;
+    early.condition.hoursUnattended = 10;
+    expect(validatePlant(early)).toEqual([]);
+    expect(validatePlant(early, fixtureSpecies).join()).toMatch(/dormancyAfterHours/);
+  });
+
+  it('accepts every fixture with its species', () => {
+    for (const p of Object.values(allFixtures))
+      expect(validatePlant(p, fixtureSpecies)).toEqual([]);
   });
 });

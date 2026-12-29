@@ -98,7 +98,7 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 - Growth: stems extend, nodes form, leaves unfurl, branches split according to genes and species rules; phototropism bends growth toward light; rotating the pot changes which side gets light.
 - Stress responses that the renderer can show: droop (dry), yellowing (overwatered), legginess and pale color (low light), scorch (too much light), slowed growth and visible roots (root-bound).
 - Wilt and recover; nothing ever dies. Setbacks drop leaves and slow growth.
-- Dormancy after about 2 days of neglect: the plant stops getting worse. Track it with `condition.hoursUnattended` (add `dtHours` each tick, reset on any action), never by looking at a single tick's `dtHours`, since catch-up sends time in chunks.
+- Dormancy after about 2 days of neglect: the plant stops getting worse. Track it with `condition.hoursUnattended` (add `dtHours` each tick), never by looking at a single tick's `dtHours`, since catch-up sends time in chunks. Only care that addresses the plant's biggest stress resets it and wakes the plant (any care when it isn't stressed); `{ type: 'moved' }` counts as care for light stress.
 - Flowering when the plant is mature and conditions stay good long enough.
 - `applyAction` for water, move, rotate, prune (removes the subtree and wakes nearby nodes), and repot.
 - **Deterministic:** the same inputs give the same output. A long tick equals many short ticks (within tolerance), which offline catch-up depends on. Use keyed randomness (`randomFor(seed, nodeId, tag)`) compared against accumulated pressure (such as `budPressure`), never a shared random stream or a per-tick chance; see CONTRIBUTING rule 5.
