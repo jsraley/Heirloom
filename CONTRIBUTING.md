@@ -9,7 +9,13 @@ The full plan, including every task and the review gates, is in [docs/PLAN.md](d
 npm install
 npm run dev     # local dev server
 npm run check   # typecheck, lint, format check, tests (what CI runs)
+
+npx playwright install chromium   # once, for the end-to-end tests
+npm run e2e     # builds the game and plays it in a browser (CI runs this too)
 ```
+
+If Chromium won't start on Linux because of missing system libraries,
+`npx playwright install --with-deps chromium` installs them (it needs sudo).
 
 ## The rules
 
