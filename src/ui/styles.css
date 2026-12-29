@@ -1,0 +1,451 @@
+/* Cozy, soft and calm. Mobile first; every rule is scoped under .hl-app. */
+.hl-app {
+  box-sizing: border-box;
+  --ink: #2f3b2f;
+  --ink-soft: #52604f;
+  --paper: #f4efe6;
+  --card: #fffaf2;
+  --leaf: #3f6b45;
+  --wood: #c9a37c;
+  --edge: #8a7a63;
+  --focus: #1f5fbf;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body:has(> * > .hl-app),
+body:has(> .hl-app) {
+  margin: 0;
+  background: #f4efe6;
+}
+
+/* Set directly, not inherited: <details> content doesn't inherit through its slot. */
+.hl-app *,
+.hl-app *::before,
+.hl-app *::after {
+  box-sizing: border-box;
+}
+
+.hl-app [hidden] {
+  display: none !important;
+}
+
+.hl-app h1,
+.hl-app h2 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hl-app h1 {
+  font-size: 1.6rem;
+}
+
+.hl-app h2 {
+  font-size: 1.25rem;
+}
+
+.hl-page {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem;
+}
+
+.hl-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.hl-screen header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.hl-screen header > [data-action='back'] {
+  align-self: flex-start;
+}
+
+.hl-app :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The heading takes focus only so screen readers announce the new screen. */
+.hl-app h1[tabindex='-1']:focus-visible,
+.hl-sheet:focus-visible {
+  outline: none;
+}
+
+.hl-button,
+.hl-input {
+  min-height: 3rem;
+  border: 2px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+.hl-button {
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.hl-button:active {
+  transform: scale(0.96);
+}
+
+.hl-button:disabled {
+  border-style: dashed;
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
+.hl-primary,
+.hl-button[aria-pressed='true'] {
+  border-color: var(--leaf);
+  background: var(--leaf);
+  color: #fff;
+}
+
+.hl-quiet {
+  background: transparent;
+}
+
+.hl-link {
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--leaf);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hl-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+}
+
+.hl-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.hl-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.hl-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Windowsill ─────────────────────────────────────────────────────────── */
+
+/* Light falls across the sill from the window side (right by default). */
+.hl-window {
+  --toward-window: to right;
+
+  padding: 3rem 0.25rem 0;
+  border-radius: 1.5rem;
+  background: linear-gradient(var(--toward-window), #d9ddd3 0%, #f3ecd4 55%, #fff0b8 100%);
+}
+
+.hl-window-left .hl-window {
+  --toward-window: to left;
+}
+
+.hl-sill {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1.25rem solid var(--wood);
+}
+
+.hl-slot {
+  display: flex;
+}
+
+.hl-pot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0 0.125rem 0.25rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+button.hl-pot {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+button.hl-pot:hover {
+  transform: translateY(-3px);
+}
+
+.hl-art {
+  width: 100%;
+  max-width: 5rem;
+}
+
+.hl-art svg {
+  display: block;
+  width: 100%;
+}
+
+.hl-name {
+  display: -webkit-box;
+  min-height: 2.6em;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ── Close-up ───────────────────────────────────────────────────────────── */
+
+.hl-stage {
+  position: relative;
+  height: 55vh;
+  height: 55dvh;
+  min-height: 15rem;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 1.5rem;
+  background: linear-gradient(160deg, #fbf6e6, #e9e6d8);
+}
+
+.hl-pruning {
+  border: 2px dashed var(--leaf);
+}
+
+.hl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.hl-pruning .hl-canvas {
+  cursor: crosshair;
+}
+
+.hl-canvas:focus-visible {
+  outline-offset: -5px;
+}
+
+.hl-crosshair {
+  position: absolute;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hl-hint:empty {
+  display: none;
+}
+
+.hl-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.hl-controls .hl-button {
+  padding-inline: 0.25rem;
+}
+
+/* ── Dialogs, toast, dev ────────────────────────────────────────────────── */
+
+.hl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(47 59 47 / 45%);
+}
+
+.hl-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 30rem;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--paper);
+  animation: hl-rise 0.25s ease;
+}
+
+@media (min-width: 40rem) {
+  .hl-backdrop {
+    align-items: center;
+  }
+
+  .hl-sheet {
+    border-radius: 1.5rem;
+  }
+}
+
+.hl-sheet form,
+.hl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hl-sheet form {
+  gap: 1rem;
+}
+
+.hl-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hl-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.hl-choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--leaf);
+}
+
+.hl-headline {
+  margin: 0;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.hl-lineage {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hl-lineage li {
+  padding: 0.5rem 0;
+  border-top: 1px solid #ddd3c0;
+  overflow-wrap: anywhere;
+}
+
+.hl-relation {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.hl-toast {
+  position: fixed;
+  top: calc(0.5rem + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 20;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.hl-toast:empty {
+  padding: 0;
+}
+
+.hl-dev {
+  margin-top: 1.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px dashed var(--edge);
+  border-radius: 1rem;
+  font-size: 0.9rem;
+}
+
+.hl-dev summary {
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.hl-dev .hl-field {
+  margin-bottom: 0.5rem;
+}
+
+@keyframes hl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-app *,
+  .hl-app *::before,
+  .hl-app *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .hl-app button:hover,
+  .hl-app button:active {
+    transform: none;
+  }
+}

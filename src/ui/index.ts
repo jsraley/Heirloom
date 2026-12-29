@@ -3,13 +3,15 @@
  * The UI shows state and reports what the player did; src/app decides what happens.
  */
 import {
-  notImplemented,
   type CuttingPayload,
   type PlantAction,
   type PlantId,
   type SaveFile,
   type WindowsillAction,
 } from '../core';
+import { createUI } from './mount';
+
+export { registerPWA, type RegisterPWAOptions } from './pwa';
 
 /** Everything the UI needs to draw a frame. */
 export interface ViewState {
@@ -50,6 +52,5 @@ export interface UIHandle {
 }
 
 export function mountUI(root: HTMLElement, bindings: UIBindings): UIHandle {
-  void [root, bindings];
-  return notImplemented('ui.mountUI');
+  return createUI(root, bindings);
 }
