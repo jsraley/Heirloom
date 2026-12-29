@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Heirloom renderer: fixtures</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 1rem;
+        background: #efe8da;
+        color: #3b342a;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      #grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 1rem;
+      }
+      figure {
+        margin: 0;
+        padding: 0.5rem;
+        border-radius: 12px;
+        background: #f6f0e4;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+      }
+      label {
+        margin-right: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Renderer: every fixture</h1>
+    <p>
+      <label><input id="sway" type="checkbox" checked /> sway</label>
+      <label><input id="pot" type="checkbox" checked /> pot</label>
+      <span>Click a stem to hit-test it. "PNG" downloads a snapshot.</span>
+    </p>
+    <p id="timing"></p>
+    <div id="grid"></div>
+    <script type="module" src="./dev.ts"></script>
+  </body>
+</html>
