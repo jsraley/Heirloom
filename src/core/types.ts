@@ -27,12 +27,29 @@ export const FORMAT_VERSION = 1;
 
 /** Random, URL-safe, globally unique enough (e.g. 12 base64url chars). */
 export type PlantId = string;
-/** Random id created on first launch; becomes the account id once there is a server. */
+/**
+ * Random id created on first launch; becomes the account id once there is a server.
+ * PUBLIC: it travels in every shared cutting and view link. Never use it as a
+ * password, token or proof of identity; the server must authenticate separately.
+ */
 export type PlayerId = string;
 /** Stable species key, e.g. "trailing-vine". Never reused for a different species. */
 export type SpeciesId = string;
 /** Unique within one plant. Never reused after pruning, so links stay unambiguous. */
 export type NodeId = number;
+
+// ── Leaf shapes ──────────────────────────────────────────────────────────────
+
+/**
+ * Every leaf shape the renderer can draw. Species may only use these.
+ * Adding a shape: add it here (contract PR), then teach the renderer.
+ * Never remove or rename one: old plants and links refer to them.
+ */
+export const LEAF_SHAPES = ['heart', 'oval', 'lance', 'round', 'lobed'] as const;
+export type LeafShapeId = (typeof LEAF_SHAPES)[number];
+
+export const isLeafShape = (value: string): value is LeafShapeId =>
+  (LEAF_SHAPES as readonly string[]).includes(value);
 
 /** A number expected to lie in 0..1. Documentation only; not enforced by the compiler. */
 export type Unit = number;
@@ -221,8 +238,8 @@ export interface SpeciesDef {
   genes: {
     /** Mature leaf length, cm. */
     leafSize: Range;
-    /** Leaf shape ids the renderer understands, from one extreme to the other. */
-    leafShapes: string[];
+    /** Leaf shapes from one extreme to the other; genes.leafShape blends along this list. */
+    leafShapes: LeafShapeId[];
     /** Hue in degrees, saturation and lightness 0..1. */
     leafHue: Range;
     leafSaturation: Range;

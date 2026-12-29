@@ -44,6 +44,37 @@ export function rng(seed: number): Rng {
   return self;
 }
 
+/**
+ * Keyed randomness for the simulation.
+ *
+ * The sim must never draw from a shared random stream: one 6-hour tick and six
+ * 1-hour ticks would draw in a different order and grow different plants.
+ * Instead, each decision gets its own value from fixed keys, so the same
+ * decision always has the same outcome however time is split. For example:
+ *
+ *   const breaks = randomFor(plant.genes.seed, node.id, DECISION.branch) < chance;
+ *
+ * Key decisions by things that don't depend on tick size (seed, node id, a
+ * decision tag, an event count), never by tick number.
+ */
+export function randomFor(...keys: number[]): number {
+  return rngFor(...keys).next();
+}
+
+/** A generator seeded from fixed keys, for decisions needing several values. */
+export function rngFor(...keys: number[]): Rng {
+  let h = 0x9e3779b9;
+  for (const k of keys) {
+    // Mix each key in (murmur3 finaliser steps), so nearby keys diverge.
+    h ^= Math.imul((k >>> 0) ^ Math.floor(k / 4294967296), 0xcc9e2d51);
+    h = Math.imul((h << 13) | (h >>> 19), 5) + 0xe6546b64;
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+  }
+  return rng(h >>> 0);
+}
+
 /** Stable 32-bit hash of a string (FNV-1a), for deriving seeds from ids. */
 export function hashString(text: string): number {
   let h = 0x811c9dc5;

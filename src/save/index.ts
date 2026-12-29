@@ -9,7 +9,6 @@ import {
   type Environment,
   type KeyValueStorage,
   type PlantState,
-  type Rng,
   type SaveFile,
   type SpeciesDef,
   type SpeciesId,
@@ -40,15 +39,8 @@ export function newSave(clock: Clock, displayName: string): SaveFile {
 }
 
 export interface CatchUpDeps {
-  tick: (
-    plant: PlantState,
-    env: Environment,
-    species: SpeciesDef,
-    dtHours: number,
-    random: Rng,
-  ) => PlantState;
+  tick: (plant: PlantState, env: Environment, species: SpeciesDef, dtHours: number) => PlantState;
   getSpecies: (id: SpeciesId) => SpeciesDef | undefined;
-  random: Rng;
 }
 
 /**

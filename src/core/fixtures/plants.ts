@@ -1,6 +1,7 @@
 import { rng } from '../rng';
 import {
   FORMAT_VERSION,
+  MAX_LINEAGE,
   type Genes,
   type PlantCondition,
   type PlantState,
@@ -39,8 +40,8 @@ const healthyCondition: PlantCondition = {
 interface VineOptions {
   /** Nodes on the main stem, not counting the root. */
   mainNodes: number;
-  /** Side branch: from which main-stem node index, and how many nodes. */
-  branch?: { at: number; nodes: number };
+  /** Side branches: from which main-stem node index, and how many nodes each. */
+  branches?: { at: number; nodes: number }[];
   internode: number;
   /** Nodes at each tip whose leaves are still unfurling. */
   unfurling?: number;
@@ -104,19 +105,20 @@ export function buildVine(o: VineOptions): Pick<PlantState, 'structure'> & { age
   };
 
   const main = grow(root, o.mainNodes, 0.05, hoursPerNode);
-  if (o.branch) {
-    const at = main[o.branch.at];
+  (o.branches ?? []).forEach((b, i) => {
+    const at = main[b.at];
     if (at) {
       at.bud = 'spent';
-      grow(at, o.branch.nodes, -0.6, at.bornAtHours + 48);
+      // Alternate sides so a heavily branched plant spreads both ways.
+      grow(at, b.nodes, i % 2 === 0 ? -0.6 : 0.6, at.bornAtHours + 48);
     }
-  }
+  });
   const ageHours = Math.max(...nodes.map((n) => n.bornAtHours)) + hoursPerNode / 2;
   return { structure: { nodes, nextNodeId: nextId, rootFullness: 0.4 }, ageHours };
 }
 
 function plant(id: string, name: string, overrides: Partial<PlantState>): PlantState {
-  const vine = buildVine({ mainNodes: 20, branch: { at: 6, nodes: 8 }, internode: 2.6 });
+  const vine = buildVine({ mainNodes: 20, branches: [{ at: 6, nodes: 8 }], internode: 2.6 });
   return {
     formatVersion: FORMAT_VERSION,
     id,
@@ -263,6 +265,46 @@ export const flowering = (() => {
   return p;
 })();
 
+/**
+ * Worst case for size and speed: exactly fixtureSpecies.growth.maxNodes nodes,
+ * heavily branched, flowering, variegated, with a full lineage of long names.
+ * The share codec's size budget and the renderer's frame time are tested on this.
+ */
+export const largest = (() => {
+  const vine = buildVine({
+    mainNodes: 79,
+    // 8 branches × 15 nodes + 79 main + 1 root = 200 = maxNodes
+    branches: [5, 12, 20, 28, 36, 44, 52, 60].map((at) => ({ at, nodes: 15 })),
+    internode: 2.2,
+    seed: 2026,
+  });
+  const p = plant('fxLargest001', 'The Enormous Heirloom Vine of the Sunny Kitchen', {
+    ageHours: vine.ageHours,
+    structure: { ...vine.structure, rootFullness: 0.9 },
+    pot: { size: 5, facing: -1 },
+    flowering: { progress: 1, bloomCount: 3 },
+    condition: { ...healthyCondition, vigor: 0.95 },
+    genes: {
+      ...fixtureGenes,
+      variegation: { pattern: 'speckled', amount: 0.55 },
+      mutations: ['variegated-sport', 'curly-leaf'],
+    },
+    generation: 12,
+    lineage: Array.from({ length: MAX_LINEAGE }, (_, i) => ({
+      plantId: `fxAncestor${String(i).padStart(2, '0')}`,
+      plantName: `Great Grand Ancestor Plant Number ${i + 1}`,
+      growerId: `growerPlayer${String(i).padStart(2, '0')}`,
+      growerName: `A Grower With A Long Name ${i + 1}`,
+    })),
+  });
+  p.structure.nodes
+    .filter((n) => n.leaf)
+    .forEach((n, i) => {
+      if (i % 10 === 0) n.flower = { openness: (i % 3) / 2, bornAtHours: p.ageHours - 24 };
+    });
+  return p;
+})();
+
 /** Every fixture, by name. Handy for dev pages and table-driven tests. */
 export const allFixtures = {
   seedling,
@@ -274,4 +316,5 @@ export const allFixtures = {
   rootBound,
   dormant,
   flowering,
+  largest,
 } satisfies Record<string, PlantState>;
