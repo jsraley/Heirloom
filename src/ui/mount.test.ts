@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountUI, registerPWA, type UIBindings, type UIHandle, type ViewState } from './index';
-import { TOAST_MS } from './mount';
+import { ACTION_TOAST_MS, TOAST_MS } from './mount';
 import { testCutting, testSave } from './testSave';
 
 function fakeBindings() {
@@ -309,6 +309,34 @@ describe('dev panel, toast, install and destroy', () => {
     expect($('.hl-toast').textContent).toBe('Link copied');
     vi.advanceTimersByTime(TOAST_MS);
     expect($('.hl-toast').textContent).toBe('');
+  });
+
+  it('toasts with a button, which runs once and clears it', () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    ui.toast('Repotted.', { label: 'Undo', run });
+    expect($('.hl-toast').textContent).toContain('Repotted.');
+    click('[data-action="toast-action"]');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect($('.hl-toast').textContent).toBe('');
+    ui.toast('Pruned.', { label: 'Undo', run });
+    vi.advanceTimersByTime(TOAST_MS);
+    expect($('.hl-toast').textContent).toContain('Pruned.');
+    vi.advanceTimersByTime(ACTION_TOAST_MS - TOAST_MS);
+    expect($('.hl-toast').textContent).toBe('');
+  });
+
+  it('keeps a toast’s button, and its time, when a plain message comes', () => {
+    vi.useFakeTimers();
+    ui.toast('Pruned.', { label: 'Undo', run: vi.fn() });
+    vi.advanceTimersByTime(TOAST_MS);
+    ui.toast('Link copied');
+    expect($('.hl-toast').textContent).toContain('Link copied');
+    expect(root.querySelector('[data-action="toast-action"]')).not.toBeNull();
+    vi.advanceTimersByTime(ACTION_TOAST_MS - TOAST_MS);
+    expect($('.hl-toast').textContent).toBe('');
+    ui.toast('Link copied');
+    expect(root.querySelector('[data-action="toast-action"]')).toBeNull();
   });
 
   it('offers to install once the browser allows it', () => {

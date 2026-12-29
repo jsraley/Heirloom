@@ -412,6 +412,25 @@ button.hl-pot:hover {
   padding: 0;
 }
 
+/* The toast lets taps through, except on its button (Undo). */
+.hl-toast {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.hl-toast .hl-toast-action {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.9rem;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
 .hl-dev {
   margin-top: 1.5rem;
   padding: 0.5rem 0.75rem;

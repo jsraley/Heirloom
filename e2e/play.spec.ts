@@ -103,3 +103,17 @@ test('reloading keeps the plant and its care', async ({ page }) => {
   expect(after.name).toBe(before.name);
   expect(after.pot.facing).toBe(before.pot.facing);
 });
+
+test('an accidental repot can be undone', async ({ page }) => {
+  await openWithSave(page, seededSave());
+  await openPlant(page);
+  const size = (await readPlant(page)).pot.size;
+
+  await button(page, 'Repot').click();
+  await expect.poll(async () => (await readPlant(page)).pot.size).toBe(size + 1);
+  await expect(page.getByRole('status').getByText('Repotted.')).toBeVisible();
+
+  await button(page, 'Undo').click();
+  await expect.poll(async () => (await readPlant(page)).pot.size).toBe(size);
+  await expect(button(page, 'Undo')).toBeHidden();
+});

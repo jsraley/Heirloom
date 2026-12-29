@@ -30,7 +30,8 @@ import { capResolution, fitPlant } from './fit';
 import { DEFAULT_PLAYER_NAME } from './names';
 import { createMoments } from './moments';
 import { unlockSlots, type ProgressEvents } from './progression';
-import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
+import { addStarterPlant, applyPlantAction, findPlant, movePlant, replacePlant } from './saveOps';
+import { UNDOABLE, type Undo } from './undo';
 import { openedLink } from './links';
 import { createSharing } from './sharing';
 
@@ -40,6 +41,8 @@ import { createSharing } from './sharing';
  * and it takes that save instead, so a stale copy never replaces a newer one.
  */
 export const REVISION_KEY = 'heirloom:save:rev';
+
+const SAVE_FAILED = 'Your progress can’t be saved on this device.';
 
 export interface GameOptions {
   storage: KeyValueStorage;
@@ -97,8 +100,12 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   let drawFailed = false;
 
   const ui: UIHandle = mountUI(root, {
-    onPlantAction: (plantId, action) =>
-      act(() => applyPlantAction(file, plantId, action), 'That didn’t work. Please try again.'),
+    onPlantAction: (plantId, action) => {
+      const done = action.type in UNDOABLE ? UNDOABLE[action.type as keyof typeof UNDOABLE] : null;
+      const change = () => applyPlantAction(file, plantId, action);
+      if (done) undoable(plantId, change, done);
+      else act(change, 'That didn’t work. Please try again.');
+    },
     onWindowsillAction: (action) =>
       act(() => movePlant(file, action.plantId, action.toSlot), 'That spot isn’t free.'),
     onSelectPlant: (plantId) => {
@@ -115,9 +122,10 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
       if (!shown || shown.plant.id !== selectedPlantId) return;
       const nodeId = nodeAt(shown.plant, shown.species, shown.options, x, y);
       if (nodeId === null) return;
-      act(
+      undoable(
+        shown.plant.id,
         () => applyPlantAction(file, shown.plant.id, { type: 'prune', nodeId }),
-        'That didn’t work. Please try again.',
+        UNDOABLE.prune,
       );
       drawn = null;
     },
@@ -214,18 +222,67 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   }
 
   /** Simulate up to the clock's now. */
+  const simulation = {
+    // Looked up at each call, not captured, like the import it stands for.
+    tick: (...args: Parameters<typeof tick>) => tick(...args),
+    getSpecies,
+    onPlantError: (plant: PlantState, error: unknown) => {
+      // Once per plant: this would otherwise repeat on every update.
+      if (brokenPlants.has(plant.id)) return;
+      brokenPlants.add(plant.id);
+      console.error(`Simulating plant ${plant.id} failed`, error);
+      ui.toast(`Something is wrong with ${plant.name}. It has been left as it was.`);
+    },
+  };
+
   function advance(): void {
-    file = catchUp(file, clock.now(), {
-      tick,
-      getSpecies,
-      onPlantError: (plant, error) => {
-        // Once per plant: this would otherwise repeat on every update.
-        if (brokenPlants.has(plant.id)) return;
-        brokenPlants.add(plant.id);
-        console.error(`Simulating plant ${plant.id} failed`, error);
-        ui.toast(`Something is wrong with ${plant.name}. It has been left as it was.`);
+    file = catchUp(file, clock.now(), simulation);
+  }
+
+  /** The last repot or prune, until it is undone or anything else changes the save. */
+  let lastUndo: Undo | null = null;
+
+  /** Run a repot or prune, then offer to undo it. */
+  function undoable(plantId: PlantId, change: () => SaveFile | null, done: string): void {
+    let undo: Undo | null = null;
+    act(() => {
+      const before = findPlant(file, plantId);
+      const next = change();
+      if (before && next) undo = { plantId, before, at: file.lastSimulatedAt };
+      return next;
+    }, 'That didn’t work. Please try again.');
+    if (!undo || stopped) return;
+    const offered: Undo = undo;
+    lastUndo = offered;
+    // If saving just failed, say so here too: this toast replaces that warning.
+    const message = saveFailing ? `${done} ${SAVE_FAILED}` : done;
+    ui.toast(message, {
+      label: 'Undo',
+      run: () => {
+        if (lastUndo === offered) restore(offered);
       },
     });
+  }
+
+  /**
+   * Put the plant back as it was, then simulate it up to now, so undoing
+   * doesn't also take away the time that has passed since.
+   */
+  function restore(undo: Undo): void {
+    act(() => {
+      if (!findPlant(file, undo.plantId)) return null;
+      const alone = { ...file, plants: [undo.before], lastSimulatedAt: undo.at };
+      // A plant that can't be simulated would come back stuck at `at`, behind
+      // the save's time for good: then refuse the undo instead.
+      let failed = false;
+      const caughtUp = catchUp(alone, file.lastSimulatedAt, {
+        ...simulation,
+        onPlantError: () => {
+          failed = true;
+        },
+      }).plants[0];
+      return caughtUp && !failed ? replacePlant(file, caughtUp) : null;
+    }, 'That couldn’t be undone.');
   }
 
   /**
@@ -239,6 +296,8 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   }
 
   function adoptStored(): boolean {
+    // Another tab's save: the plant to undo may no longer be as it was.
+    lastUndo = null;
     if (readText(storage) === null) {
       // Reset elsewhere.
       stop();
@@ -275,12 +334,14 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
       if (saveFailing) return;
       saveFailing = true;
       console.warn('Saving failed', error);
-      ui.toast('Your progress can’t be saved on this device.');
+      ui.toast(SAVE_FAILED);
     }
   }
 
   /** Run a player's change against an up-to-date save, then save and redraw. */
   function act(change: () => SaveFile | null, failure: string): void {
+    // Any change, an undo included, ends the chance to undo the last one.
+    lastUndo = null;
     // Start from the newest save, so another tab's change isn't undone.
     if (!syncFromStorage()) return;
     try {

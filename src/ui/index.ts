@@ -47,10 +47,18 @@ export interface UIBindings {
   };
 }
 
+export interface ToastAction {
+  label: string;
+  run(): void;
+}
+
 export interface UIHandle {
   update(state: ViewState): void;
-  /** A short, non-blocking message ("Link copied"). */
-  toast(message: string): void;
+  /**
+   * A short, non-blocking message ("Link copied"). With `action`, it carries a
+   * button (such as Undo) and stays a little longer. A new toast replaces it.
+   */
+  toast(message: string, action?: ToastAction): void;
   /** Ask for the player's display name. Cancelling calls nothing. */
   askName(current: string, maxLength: number, onSubmit: (name: string) => void): void;
   /** Show a link for the player to copy by hand. */

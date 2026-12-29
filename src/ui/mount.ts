@@ -10,7 +10,7 @@ import {
 } from './dialogs';
 import { button, el, setAttr, setText } from './dom';
 import { createFriendScreen } from './friendView';
-import type { UIBindings, UIHandle, ViewState } from './index';
+import type { ToastAction, UIBindings, UIHandle, ViewState } from './index';
 import { createModalHost } from './modal';
 import { promptInstall, watchInstall } from './pwa';
 import { openLinkDialog, openNameDialog, openPictureDialog } from './shareDialogs';
@@ -19,6 +19,8 @@ import { freeSlots, selectedPlant, sillView, type SlotView } from './viewModel';
 import './styles.css';
 
 export const TOAST_MS = 3500;
+/** Long enough to notice a mistake and reach for the button. */
+export const ACTION_TOAST_MS = 8000;
 const TIME_MULTIPLIERS = [1, 10, 60, 600, 3600];
 const SKIP_HOURS = [1, 6, 24];
 /** How far the keyboard pruning cursor moves per arrow press, as a fraction of the canvas. */
@@ -153,6 +155,8 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
   root.append(app);
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The button on the toast showing now, if any. */
+  let toastAction: ToastAction | null = null;
   let friend: HTMLElement | null = null;
   const unwatchInstall = watchInstall((available) => {
     installButton.hidden = !available;
@@ -383,12 +387,35 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
       if (next.pendingCutting) updateCutting(next);
       devPanel.hidden = !next.dev;
     },
-    toast(message) {
+    toast(message, action) {
+      const clear = () => {
+        clearTimeout(toastTimer);
+        toastAction = null;
+        toastBox.replaceChildren();
+      };
+      if (!action && toastAction) {
+        // A plain message mustn't take away a button still in use (Undo): show
+        // it beside the button, which keeps the time it has left.
+        const text = toastBox.querySelector('span');
+        if (text) text.textContent = message;
+        return;
+      }
       clearTimeout(toastTimer);
-      toastBox.textContent = message;
-      toastTimer = setTimeout(() => {
-        toastBox.textContent = '';
-      }, TOAST_MS);
+      toastAction = action ?? null;
+      if (action) {
+        const run = button(
+          action.label,
+          () => {
+            clear();
+            action.run();
+          },
+          { class: 'hl-toast-action', 'data-action': 'toast-action' },
+        );
+        toastBox.replaceChildren(el('span', {}, message), run);
+      } else {
+        toastBox.textContent = message;
+      }
+      toastTimer = setTimeout(clear, action ? ACTION_TOAST_MS : TOAST_MS);
     },
     askName: (current, maxLength, onSubmit) => openNameDialog(modals, current, maxLength, onSubmit),
     showLink: (url) => openLinkDialog(modals, url),
