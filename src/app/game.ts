@@ -1,0 +1,297 @@
+/** The running game: one save, one clock, the UI, and the frame loop. */
+import {
+  HOUR_MS,
+  newId,
+  type Clock,
+  type CuttingPayload,
+  type KeyValueStorage,
+  type PlantId,
+  type PlantState,
+  type RenderOptions,
+  type Rng,
+  type SaveFile,
+  type SpeciesDef,
+} from '../core';
+import { drawPlant, nodeAt } from '../render';
+import {
+  catchUp,
+  CORRUPT_BACKUP_KEY,
+  load,
+  newSave,
+  resetSave,
+  resyncClock,
+  save as writeSave,
+  SAVE_KEY,
+} from '../save';
+import { tick } from '../sim';
+import { getSpecies } from '../species';
+import { mountUI, type UIHandle } from '../ui';
+import { shouldAutosave, shouldSimulate } from './autosave';
+import { capResolution, fitPlant } from './fit';
+import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
+import { createSharing } from './sharing';
+
+/** Used until there is a way to ask for a name (sharing is when it matters). */
+export const DEFAULT_PLAYER_NAME = 'Gardener';
+
+export interface GameOptions {
+  storage: KeyValueStorage;
+  clock: Clock;
+  /** For the starter plant's genes. */
+  random: Rng;
+  dev: boolean;
+  reload(): void;
+  /** Another tab wrote a save this version can't read. */
+  onOutdated(): void;
+}
+
+interface Drawn {
+  plant: PlantState;
+  species: SpeciesDef;
+  width: number;
+  height: number;
+  options: RenderOptions;
+}
+
+/**
+ * Loads or creates the save and runs the game in `root`. Returns a function that
+ * stops it. Throws UnsupportedVersionError (from load) without touching storage.
+ */
+export function runGame(root: HTMLElement, options: GameOptions): () => void {
+  const { storage, clock, dev } = options;
+
+  const stored = readText(storage);
+  const loaded = load(storage);
+  let file: SaveFile = loaded
+    ? resyncClock(loaded, clock.now())
+    : newSave(clock, DEFAULT_PLAYER_NAME);
+
+  let selectedPlantId: PlantId | null = null;
+  let pendingCutting: CuttingPayload | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let drawn: Drawn | null = null;
+  let stopped = false;
+  let frameId = 0;
+  let frameTime = 0;
+  let lastSavedAt: number | null = null;
+  let saveFailing = false;
+  const brokenPlants = new Set<PlantId>();
+  let drawFailed = false;
+
+  const ui: UIHandle = mountUI(root, {
+    onPlantAction: (plantId, action) =>
+      act(() => applyPlantAction(file, plantId, action), 'That didn’t work. Please try again.'),
+    onWindowsillAction: (action) =>
+      act(() => movePlant(file, action.plantId, action.toSlot), 'That spot isn’t free.'),
+    onSelectPlant: (plantId) => {
+      selectedPlantId = plantId;
+      drawn = null;
+      refresh();
+    },
+    onCanvasReady: (element) => {
+      canvas = element;
+    },
+    onCanvasClick: (x, y) => {
+      // Hit-test against exactly what is on screen.
+      const shown = drawn;
+      if (!shown || shown.plant.id !== selectedPlantId) return;
+      const nodeId = nodeAt(shown.plant, shown.species, shown.options, x, y);
+      if (nodeId === null) return;
+      act(
+        () => applyPlantAction(file, shown.plant.id, { type: 'prune', nodeId }),
+        'That didn’t work. Please try again.',
+      );
+      drawn = null;
+    },
+    onAcceptCutting: (slotIndex, name) => sharing.acceptCutting(slotIndex, name),
+    onDeclineCutting: () => sharing.declineCutting(),
+    onShareCutting: (plantId) => sharing.shareCutting(plantId),
+    onShareShowcase: (plantId) => sharing.shareShowcase(plantId),
+    onExportPNG: (plantId) => sharing.exportPNG(plantId),
+    dev: {
+      setTimeMultiplier: (multiplier) => {
+        advance();
+        clock.setMultiplier(multiplier);
+      },
+      skipHours: (hours) => {
+        clock.skip(hours * HOUR_MS);
+        advance();
+        persist();
+        refresh();
+      },
+      resetSave: () => {
+        try {
+          resetSave(storage);
+        } catch {
+          ui.toast('The save couldn’t be erased.');
+          return;
+        }
+        // Stop first, so leaving the page can't write the old game back.
+        stop();
+        options.reload();
+      },
+    },
+  });
+
+  const sharing = createSharing({
+    clock,
+    getSave: () => file,
+    commit: (next) => {
+      file = next;
+      persist();
+      refresh();
+    },
+    toast: (message) => ui.toast(message),
+    setPendingCutting: (cutting) => {
+      pendingCutting = cutting;
+      refresh();
+    },
+  });
+
+  function refresh(): void {
+    ui.update({ save: file, selectedPlantId, pendingCutting, dev });
+  }
+
+  /** Simulate up to the clock's now. */
+  function advance(): void {
+    file = catchUp(file, clock.now(), {
+      tick,
+      getSpecies,
+      onPlantError: (plant, error) => {
+        // Once per plant: this would otherwise repeat on every update.
+        if (brokenPlants.has(plant.id)) return;
+        brokenPlants.add(plant.id);
+        console.error(`Simulating plant ${plant.id} failed`, error);
+        ui.toast(`Something is wrong with ${plant.name}. It has been left as it was.`);
+      },
+    });
+  }
+
+  function persist(): void {
+    if (stopped) return;
+    lastSavedAt = frameTime;
+    try {
+      writeSave(storage, file);
+      saveFailing = false;
+    } catch (error) {
+      if (saveFailing) return;
+      saveFailing = true;
+      console.warn('Saving failed', error);
+      ui.toast('Your progress can’t be saved on this device.');
+    }
+  }
+
+  /** Run a player's change against an up-to-date save, then save and redraw. */
+  function act(change: () => SaveFile | null, failure: string): void {
+    try {
+      advance();
+      const next = change();
+      if (next) file = next;
+      else ui.toast(failure);
+    } catch (error) {
+      console.error(error);
+      ui.toast(failure);
+    }
+    persist();
+    refresh();
+  }
+
+  function draw(time: number): void {
+    const plant = selectedPlantId === null ? undefined : findPlant(file, selectedPlantId);
+    const species = plant && getSpecies(plant.speciesId);
+    if (!canvas || !plant || !species) return;
+    capResolution(canvas, window.devicePixelRatio || 1);
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !width || !height) return;
+    const same = drawn?.plant === plant && drawn.width === width && drawn.height === height;
+    const fitted = same && drawn ? drawn.options : fitPlant(plant, species, { width, height });
+    drawn = { plant, species, width, height, options: { ...fitted, time } };
+    ctx.clearRect(0, 0, width, height);
+    drawPlant(ctx, plant, species, drawn.options);
+  }
+
+  function frame(timestamp: number): void {
+    if (stopped) return;
+    // Scheduled first, so an error below can't end the loop.
+    frameId = requestAnimationFrame(frame);
+    frameTime = timestamp;
+    if (shouldSimulate(file.lastSimulatedAt, clock.now())) {
+      advance();
+      refresh();
+    }
+    if (shouldAutosave(lastSavedAt, timestamp)) persist();
+    try {
+      // Real time for the sway, so the dev speed controls don't shake the plant.
+      draw(timestamp / 1000);
+    } catch (error) {
+      if (!drawFailed) console.error('Drawing failed', error);
+      drawFailed = true;
+    }
+  }
+
+  function saveNow(): void {
+    if (stopped) return;
+    advance();
+    persist();
+  }
+
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') saveNow();
+  };
+
+  // Another tab saved: take its game, so this one doesn't overwrite it later.
+  const onStorage = (event: StorageEvent) => {
+    if (stopped || (event.key !== null && event.key !== SAVE_KEY)) return;
+    if (readText(storage) === null) {
+      // Reset elsewhere.
+      stop();
+      options.reload();
+      return;
+    }
+    try {
+      const other = load(storage);
+      if (!other) return;
+      file = resyncClock(other, clock.now());
+      drawn = null;
+      refresh();
+    } catch {
+      stop();
+      options.onOutdated();
+    }
+  };
+
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(frameId);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', saveNow);
+    window.removeEventListener('storage', onStorage);
+  }
+
+  if (!loaded && stored !== null && readText(storage, CORRUPT_BACKUP_KEY) === stored) {
+    ui.toast('Your old save couldn’t be read. A copy was kept, and a new game started.');
+  }
+  file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  advance();
+  persist();
+  refresh();
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', saveNow);
+  window.addEventListener('storage', onStorage);
+  frameId = requestAnimationFrame(frame);
+
+  return () => {
+    stop();
+    ui.destroy();
+  };
+}
+
+function readText(storage: KeyValueStorage, key: string = SAVE_KEY): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
