@@ -16,8 +16,12 @@ import {
   CORRUPT_BACKUP_KEY,
   MAX_CATCH_UP_HOURS,
   SAVE_KEY,
+  MAX_PLAUSIBLE_VERSION_AHEAD,
+  SLOT_COUNT,
   UnsupportedVersionError,
   applyMigrations,
+  backupAndReset,
+  migrateAndRepair,
   catchUp,
   environmentFor,
   load,
@@ -96,7 +100,7 @@ describe('load and save', () => {
     ['only a version', `{"formatVersion":${FORMAT_VERSION}}`],
     ['bad player', JSON.stringify({ ...good(), player: null })],
     ['bad slot', JSON.stringify({ ...good(), windowsill: { slots: [null] } })],
-    ['bad plant', JSON.stringify({ ...good(), plants: [{ id: 'x' }] })],
+    ['wrong slot count', JSON.stringify({ ...good(), windowsill: { slots: [] } })],
     ['bad timestamp', JSON.stringify({ ...good(), lastSimulatedAt: null })],
   ];
 
@@ -118,7 +122,7 @@ describe('load and save', () => {
   });
 
   it('throws for a newer save and leaves storage alone', () => {
-    const text = JSON.stringify({ formatVersion: FORMAT_VERSION + 1 });
+    const text = JSON.stringify({ ...saveWith(healthy), formatVersion: FORMAT_VERSION + 1 });
     const storage = memoryStorage({ [SAVE_KEY]: text });
     expect(() => load(storage)).toThrow(UnsupportedVersionError);
     expect([...storage.data]).toEqual([[SAVE_KEY, text]]);
@@ -317,5 +321,128 @@ describe('dev helpers', () => {
     clock.skip(6 * HOUR_MS);
     catchUp(file, clock.now(), deps);
     expect(calls.map((c) => c.dt)).toEqual([6]);
+  });
+});
+
+/** A plant as loose JSON, for breaking fields on purpose. */
+type Loose = { [key: string]: Loose | null } & (Loose | null)[];
+
+describe('review fixes', () => {
+  it('treats an implausibly newer version as corrupt instead of locking the player out', () => {
+    const far = JSON.stringify({
+      ...saveWith(healthy),
+      formatVersion: FORMAT_VERSION + MAX_PLAUSIBLE_VERSION_AHEAD + 1,
+    });
+    const shapeless = JSON.stringify({ formatVersion: FORMAT_VERSION + 1 });
+    for (const text of [far, shapeless]) {
+      const storage = memoryStorage({ [SAVE_KEY]: text });
+      expect(load(storage)).toBeNull();
+      expect(storage.data.get(CORRUPT_BACKUP_KEY)).toBe(text);
+    }
+  });
+
+  it('backupAndReset gives a way out of a newer-version save', () => {
+    const text = JSON.stringify({ ...saveWith(healthy), formatVersion: FORMAT_VERSION + 1 });
+    const storage = memoryStorage({ [SAVE_KEY]: text });
+    backupAndReset(storage);
+    expect(storage.data.get(SAVE_KEY)).toBeUndefined();
+    expect(storage.data.get(CORRUPT_BACKUP_KEY)).toBe(text);
+    expect(load(storage)).toBeNull();
+  });
+
+  it('returns null when storage cannot be read at all', () => {
+    const storage: KeyValueStorage = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    };
+    expect(load(storage)).toBeNull();
+    expect(() => backupAndReset(storage)).not.toThrow();
+  });
+
+  it('drops a broken plant, empties its slot, keeps the rest, and backs up', () => {
+    const file = saveWith(healthy, allFixtures.thirsty);
+    const broken = { ...structuredClone(allFixtures.thirsty), ageHours: null };
+    const text = JSON.stringify({ ...file, plants: [file.plants[0], broken] });
+    const storage = memoryStorage({ [SAVE_KEY]: text });
+    const loaded = load(storage)!;
+    expect(loaded.plants.map((p) => p.id)).toEqual([healthy.id]);
+    expect(loaded.windowsill.slots[0]!.plantId).toBe(healthy.id);
+    expect(loaded.windowsill.slots[1]!.plantId).toBeNull();
+    expect(storage.data.get(CORRUPT_BACKUP_KEY)).toBe(text);
+  });
+
+  it.each([
+    ['missing stress', (p: Loose) => delete p.condition!.stress],
+    ['missing lineage', (p: Loose) => delete p.lineage],
+    ['missing flowering', (p: Loose) => delete p.flowering],
+    ['NaN pot size (saved as null)', (p: Loose) => (p.pot!.size = null)],
+    ['node without id', (p: Loose) => delete p.structure!.nodes![1]!.id],
+  ])('drops a plant with %s', (_name, breakIt) => {
+    const plant = structuredClone(healthy) as unknown as Loose;
+    breakIt(plant);
+    const { file, repaired } = migrateAndRepair({ ...saveWith(), plants: [plant] });
+    expect(repaired).toBe(true);
+    expect(file.plants).toEqual([]);
+  });
+
+  it('keeps only the first of two plants with the same id', () => {
+    const file = saveWith(healthy);
+    const twin = { ...structuredClone(allFixtures.thirsty), id: healthy.id };
+    const { file: out, repaired } = migrateAndRepair({ ...file, plants: [file.plants[0], twin] });
+    expect(repaired).toBe(true);
+    expect(out.plants).toHaveLength(1);
+    expect(out.plants[0]!.name).toBe(healthy.name);
+  });
+
+  it('empties slots that point at a missing plant or a plant already placed', () => {
+    const file = saveWith(healthy);
+    file.windowsill.slots[1]!.plantId = healthy.id;
+    file.windowsill.slots[2]!.plantId = 'ghost';
+    const { file: out, repaired } = migrateAndRepair(file);
+    expect(repaired).toBe(true);
+    expect(out.windowsill.slots.map((s) => s.plantId)).toEqual([
+      healthy.id,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('reports no repair for a clean save, and load does not back it up', () => {
+    const file = saveWith(healthy, allFixtures.thirsty);
+    expect(migrateAndRepair(structuredClone(file)).repaired).toBe(false);
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(file) });
+    expect(load(storage)).toEqual(file);
+    expect(storage.data.has(CORRUPT_BACKUP_KEY)).toBe(false);
+  });
+
+  it('requires exactly SLOT_COUNT slots', () => {
+    expect(newSave(clockAt(T0), 'Sam').windowsill.slots).toHaveLength(SLOT_COUNT);
+    const file = saveWith();
+    expect(() =>
+      migrate({ ...file, windowsill: { slots: file.windowsill.slots.slice(1) } }),
+    ).toThrow();
+  });
+
+  it('keeps a plant unchanged when tick throws, and still advances the others', () => {
+    const file = saveWith(healthy, allFixtures.thirsty);
+    const errors: string[] = [];
+    const deps: CatchUpDeps = {
+      tick: (plant, _env, _species, dt) => {
+        if (plant.id === healthy.id) throw new Error('boom');
+        return { ...plant, ageHours: plant.ageHours + dt };
+      },
+      getSpecies: () => fixtureSpecies,
+      onPlantError: (plant) => errors.push(plant.id),
+    };
+    const out = catchUp(file, after(12), deps);
+    expect(out.plants[0]).toEqual(file.plants[0]);
+    expect(out.plants[1]!.ageHours).toBeCloseTo(file.plants[1]!.ageHours + 12);
+    expect(errors).toEqual([healthy.id]);
+    expect(out.lastSimulatedAt).toBe(after(12));
   });
 });
