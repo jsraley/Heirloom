@@ -445,4 +445,24 @@ describe('review fixes', () => {
     expect(errors).toEqual([healthy.id]);
     expect(out.lastSimulatedAt).toBe(after(12));
   });
+
+  it('fills in hoursUnattended for saves from before the field existed', () => {
+    const file = saveWith(healthy, allFixtures.dormant);
+    const old = structuredClone(file) as unknown as {
+      plants: { condition: Record<string, unknown> }[];
+    };
+    for (const p of old.plants) delete p.condition.hoursUnattended;
+    const { file: out, repaired } = migrateAndRepair(old);
+    expect(repaired).toBe(false);
+    expect(out.plants[0]!.condition.hoursUnattended).toBe(0);
+    expect(out.plants[1]!.condition.hoursUnattended).toBeGreaterThan(
+      fixtureSpecies.needs.dormancyAfterHours,
+    );
+  });
+
+  it('drops a plant whose hoursUnattended is not a number', () => {
+    const plant = structuredClone(healthy) as unknown as { condition: Record<string, unknown> };
+    plant.condition.hoursUnattended = null;
+    expect(migrateAndRepair({ ...saveWith(), plants: [plant] }).file.plants).toEqual([]);
+  });
 });
