@@ -24,10 +24,12 @@ import {
 } from '../save';
 import { tick } from '../sim';
 import { getSpecies } from '../species';
-import { mountUI, type UIHandle } from '../ui';
+import { createAnnouncer, mountUI, type UIHandle } from '../ui';
 import { shouldAutosave, shouldSimulate } from './autosave';
 import { capResolution, fitPlant } from './fit';
 import { DEFAULT_PLAYER_NAME } from './names';
+import { createMoments } from './moments';
+import { unlockSlots, type ProgressEvents } from './progression';
 import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
 import { openedLink } from './links';
 import { createSharing } from './sharing';
@@ -149,6 +151,17 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     },
   });
 
+  const announcer = createAnnouncer(root);
+  const moments = createMoments({
+    storage,
+    announce: (message) => announcer.announce(message),
+    reducedMotion: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  });
+  // Before the start-up catch-up below, so blooms during it are still news.
+  moments.begin(file, !loaded);
+  /** True until the player has seen the first update after opening or returning. */
+  let away = true;
+
   const sharing = createSharing({
     clock,
     random: options.random,
@@ -161,6 +174,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
       drawn = null;
       refresh();
     },
+    cuttingTaken: () => progress({ cuttingTaken: true }),
     setPendingCutting: (cutting) => {
       pendingCutting = cutting;
       refresh();
@@ -179,7 +193,24 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   }
 
   function refresh(): void {
+    // Unlocks are derived from the save, so showing one before it is written is
+    // safe: persist() derives it again after taking any newer save.
+    file = unlockSlots(file, clock.now()).save;
     ui.update({ save: file, selectedPlantId, pendingCutting, dev });
+    // News waits until the page can be seen.
+    if (stopped || document.visibilityState === 'hidden') return;
+    moments.check(file, away);
+    away = false;
+  }
+
+  /** Something happened that can unlock a pot but leaves no trace in the save. */
+  function progress(events: ProgressEvents): void {
+    if (stopped || !syncFromStorage()) return;
+    const { save, unlocked } = unlockSlots(file, clock.now(), events);
+    if (unlocked.length === 0) return;
+    file = save;
+    persist();
+    refresh();
   }
 
   /** Simulate up to the clock's now. */
@@ -234,6 +265,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     lastSavedAt = frameTime;
     if (!syncFromStorage()) return;
     advance();
+    file = unlockSlots(file, clock.now()).save;
     try {
       writeSave(storage, file);
       revision = readRevision(storage) + 1;
@@ -277,6 +309,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     drawn = { plant, species, width, height, options: { ...fitted, time } };
     ctx.clearRect(0, 0, width, height);
     drawPlant(ctx, plant, species, drawn.options);
+    moments.paint(ctx, plant.id, { width, height }, time);
   }
 
   function frame(timestamp: number): void {
@@ -306,7 +339,14 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   }
 
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') saveNow();
+    if (document.visibilityState === 'hidden') {
+      saveNow();
+      away = true;
+    } else if (!stopped) {
+      // Catch up first, so what happened while hidden is told as "while you were away".
+      advance();
+      refresh();
+    }
   };
 
   // Another tab saved: take its game, so this one doesn't overwrite it later.

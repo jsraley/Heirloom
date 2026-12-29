@@ -13,6 +13,7 @@ import type { FriendView } from './friendView';
 import { createUI } from './mount';
 
 export type { FriendView } from './friendView';
+export { createAnnouncer, type Announcer } from './announce';
 export { registerPWA, type RegisterPWAOptions } from './pwa';
 
 /** Everything the UI needs to draw a frame. */

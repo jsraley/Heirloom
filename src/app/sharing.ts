@@ -39,6 +39,8 @@ export interface SharingContext {
    * change returns null.
    */
   change(change: (save: SaveFile) => SaveFile | null, failure: string): void;
+  /** Call once a cutting has been taken: it can unlock a pot. */
+  cuttingTaken(): void;
   setPendingCutting(cutting: CuttingPayload | null): void;
   /**
    * A link's offer or view may have just ended (see `Sharing.busy`). The game
@@ -157,17 +159,19 @@ export function createSharing(context: SharingContext): Sharing {
     });
   }
 
-  async function send(url: string, text: string): Promise<void> {
+  async function send(url: string, text: string): Promise<boolean> {
     const outcome = await shareLink(navigator, { title: 'Heirloom', text, url });
     if (outcome === 'shared') ui.toast('Link shared.');
     else if (outcome === 'copied') ui.toast('Link copied.');
     else if (outcome === 'manual') ui.showLink(url);
+    return outcome !== 'cancelled';
   }
 
   function shareUrl(
     plantId: PlantId,
     build: (plant: PlantState) => string | null,
     text: (plant: PlantState) => string,
+    sent: () => void = () => {},
   ): void {
     named(() => {
       const plant = findPlant(context.getSave(), plantId);
@@ -178,7 +182,10 @@ export function createSharing(context: SharingContext): Sharing {
         console.error('Making a share link failed', error);
       }
       if (!plant || url === null) ui.toast('That plant can’t be shared.');
-      else void send(url, text(plant));
+      else
+        void send(url, text(plant)).then((done) => {
+          if (done) sent();
+        });
     });
   }
 
@@ -219,6 +226,7 @@ export function createSharing(context: SharingContext): Sharing {
         plantId,
         (plant) => cuttingUrl(gameUrl(), plant, context.getSave().player, context.random),
         (plant) => `Grow a cutting of my ${plant.name}.`,
+        () => context.cuttingTaken(),
       ),
     shareShowcase: (plantId) =>
       shareUrl(

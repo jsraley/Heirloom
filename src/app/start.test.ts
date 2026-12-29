@@ -19,6 +19,7 @@ import * as sim from '../sim';
 import { getSpecies } from '../species';
 import { fitPlant } from './fit';
 import { REVISION_KEY } from './game';
+import { MOMENTS_KEY } from './momentRecord';
 import { start, type StartOptions } from './index';
 import { NAME_ASKED_KEY } from './sharing';
 
@@ -421,6 +422,114 @@ describe('start', () => {
     frame(10_000);
     expect(storage.getItem(SAVE_KEY)).toBeNull();
   });
+  describe('progression', () => {
+    const news = () => $('.hl-news').textContent ?? '';
+    const dismiss = () => click('[data-action="dismiss-news"]');
+    const matureNodes = (file: SaveFile) =>
+      getSpecies(file.plants[0]!.speciesId)!.growth.matureNodes;
+
+    function matureSave(storage: KeyValueStorage): void {
+      boot(storage)();
+      edit(storage, (file) => {
+        const { nodes } = file.plants[0]!.structure;
+        const tip = nodes.at(-1)!;
+        for (let i = nodes.length; i < matureNodes(file); i++) {
+          nodes.push({ ...tip, id: i, parent: tip.id, leaf: null, bud: 'spent' });
+        }
+        file.plants[0]!.structure.nextNodeId = nodes.length;
+      });
+    }
+
+    it('unlocks the second pot when the plant matures, and says so once', () => {
+      const storage = memoryStorage();
+      matureSave(storage);
+      boot(storage);
+      expect(stored(storage).windowsill.slots[1]!.unlocked).toBe(true);
+      expect(news()).toContain('spot 2');
+      dismiss();
+      expect(news()).not.toContain('spot 2');
+      stops.pop()!();
+      boot(storage);
+      expect(news()).not.toContain('spot 2');
+    });
+
+    it('moves a plant into a newly unlocked pot', () => {
+      const storage = memoryStorage();
+      matureSave(storage);
+      boot(storage);
+      openPlant();
+      click('[data-action="move"]');
+      click('[data-slot="1"]');
+      const file = stored(storage);
+      expect(file.windowsill.slots[1]!.plantId).toBe(file.plants[0]!.id);
+    });
+
+    it('announces a bloom from while it was closed, and not again after a reload', () => {
+      const storage = memoryStorage();
+      boot(storage)();
+      edit(storage, (file) => (file.plants[0]!.flowering.bloomCount = 1));
+      real += HOUR_MS;
+      boot(storage);
+      expect(news()).toMatch(/While you were away, .+ bloomed!/);
+      openPlant();
+      frame();
+      stops.pop()!();
+      boot(storage);
+      expect(news()).not.toContain('bloomed');
+    });
+
+    it('treats blooms already in a save from before moments as old news', () => {
+      const storage = memoryStorage();
+      boot(storage)();
+      edit(storage, (file) => (file.plants[0]!.flowering.bloomCount = 3));
+      storage.removeItem(MOMENTS_KEY);
+      boot(storage);
+      expect(news()).not.toContain('bloom');
+    });
+
+    it('tells a bloom that happened while the page was hidden as "while you were away"', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      const tick = sim.tick;
+      vi.spyOn(sim, 'tick').mockImplementation((plant, env, species, dt) => {
+        const next = tick(plant, env, species, dt);
+        return { ...next, flowering: { ...next.flowering, bloomCount: 1 } };
+      });
+      real += 6 * HOUR_MS;
+      state.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      frame();
+      expect(news()).toMatch(/While you were away, .+ bloomed!/);
+    });
+
+    it('keeps an unlock when another tab saved just before the redraw', () => {
+      const storage = memoryStorage();
+      matureSave(storage);
+      boot(storage);
+      expect(stored(storage).windowsill.slots[1]!.unlocked).toBe(true);
+      // Another tab, which hasn't unlocked it yet, saves.
+      edit(storage, (file) => (file.windowsill.slots[1]!.unlocked = false));
+      storage.setItem(REVISION_KEY, String(Number(storage.getItem(REVISION_KEY)) + 1));
+      openPlant();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(stored(storage).windowsill.slots[1]!.unlocked).toBe(true);
+    });
+
+    it('holds news while the page is hidden', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      edit(storage, (file) => (file.plants[0]!.flowering.bloomCount = 1));
+      window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY }));
+      expect(news()).not.toContain('bloomed');
+      state.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(news()).toContain('While you were away');
+    });
+  });
 });
 
 describe('sharing', () => {
@@ -511,6 +620,29 @@ describe('sharing', () => {
   const decoded = (url: string) => parseShareHash(url.slice(url.indexOf('#')))!;
 
   const accept = () => click('[data-dialog="cutting"] button[type="submit"]');
+
+  it('unlocks the third pot once a cutting is shared, but not a view link', async () => {
+    const storage = memoryStorage();
+    boot(storage);
+    shareFromPlant('view');
+    answerName('Robin');
+    await settle();
+    expect(stored(storage).windowsill.slots[2]!.unlocked).toBe(false);
+    shareFromPlant('cutting');
+    await settle();
+    expect(stored(storage).windowsill.slots[2]!.unlocked).toBe(true);
+    expect($('.hl-news').textContent).toContain('spot 3');
+  });
+
+  it('keeps the third pot locked if sharing a cutting is cancelled', async () => {
+    share.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'AbortError' }));
+    const storage = memoryStorage();
+    boot(storage);
+    shareFromPlant('cutting');
+    answerName('Robin');
+    await settle();
+    expect(stored(storage).windowsill.slots[2]!.unlocked).toBe(false);
+  });
 
   it('asks for a name once, stores it, and shares a cutting link with it', async () => {
     const storage = memoryStorage();
