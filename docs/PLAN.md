@@ -75,7 +75,7 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
   - `SaveFile`: player id, windowsill (slots, unlocked count), plants, last-seen timestamp, version.
   - `CuttingPayload` and `ShowcasePayload` for share links.
 - **Module signatures** (stubs that throw "not implemented"), for example:
-  - `sim.tick(plant, env, species, dtHours, rng) → PlantState`
+  - `sim.tick(plant, env, species, dtHours) → PlantState`
   - `sim.applyAction(plant, action, species) → PlantState`
   - `render.drawPlant(ctx, plant, species, opts)`
   - `share.encodeCutting / decodeCutting / encodeShowcase / decodeShowcase`
@@ -101,7 +101,7 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 - Dormancy after about 2 days of neglect: the plant stops getting worse.
 - Flowering when the plant is mature and conditions stay good long enough.
 - `applyAction` for water, move, rotate, prune (removes the subtree and wakes nearby nodes), and repot.
-- **Deterministic:** the same inputs and seed give the same output. A long tick equals many short ticks (within tolerance), which offline catch-up depends on.
+- **Deterministic:** the same inputs give the same output. A long tick equals many short ticks (within tolerance), which offline catch-up depends on. Use keyed randomness (`randomFor(seed, nodeId, tag)`) compared against accumulated pressure (such as `budPressure`), never a shared random stream or a per-tick chance; see CONTRIBUTING rule 5.
 
 **Tests:** determinism, tick-splitting equivalence, each stress state is reachable and recoverable, dormancy cap, prune behavior.
 
@@ -115,11 +115,13 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 - Hit-testing: `nodeAt(x, y)` so the UI can prune a clicked stem.
 - `renderToPNG(plant)` for snapshot export.
 - Build and check it against **fixtures only**; add a dev page (`/dev/render.html`) that shows every fixture side by side.
+- Draw every shape in `LEAF_SHAPES`.
+- Performance: the `largest` fixture must animate smoothly on a phone (aim for under 4 ms per frame on desktop).
 
 ### Task 1C: Species and genes
 **Owns:** `src/species/`
 
-- The first species as a data file: a trailing vine (a pothos-like plant with an original name). It sets gene ranges, needs, growth rules, and flowering conditions.
+- The first species as a data file: a trailing vine (a pothos-like plant with an original name). It sets gene ranges, needs, growth rules, and flowering conditions. Leaf shapes come from `LEAF_SHAPES` only.
 - `randomGenes(species, rng)` for starter plants.
 - `takeCutting(parent, rng)`: small drift on every gene, plus a rare bigger mutation (new variegation, an unusual leaf shape). Carries the lineage forward.
 - A species registry and schema validation, so adding a species later means adding one data file.
@@ -133,6 +135,7 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 - Format version byte plus a checksum (CRC32) on every payload; reject corrupt links clearly instead of crashing.
 - Compression for showcase payloads; target ≤ 2 KB for a mature plant.
 - **Tests:** round-trips, corruption detection, old-version handling, size budgets (a cutting should be < 200 characters).
+- Test the showcase budget on the `largest` fixture. If 2 KB can't be met by tighter packing, propose a lower `maxNodes` (a species change) in the PR rather than raising the budget.
 
 ### Task 1E: Save, time, and offline catch-up
 **Owns:** `src/save/`
@@ -194,4 +197,4 @@ Every PR goes through per-PR review, and every phase ends with a gate (see **Cod
 
 ## Out of scope for v1 (recorded so the design leaves room)
 
-Server and accounts (from existing player ids), visiting friends' windowsills, descendant counts, push notifications, tamper-proof links, more species, breeding, hardiness traits, events and pests, fertilizer and misting, watering a friend's plant.
+Day/night light cycle, server and accounts (from existing player ids), visiting friends' windowsills, descendant counts, push notifications, tamper-proof links, more species, breeding, hardiness traits, events and pests, fertilizer and misting, watering a friend's plant.

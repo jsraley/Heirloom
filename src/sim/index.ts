@@ -1,6 +1,8 @@
 /**
  * Growth simulation. Task 1A (#14).
- * Pure and deterministic: same inputs and Rng state give the same output.
+ * Pure and deterministic: same inputs give the same output. There is no Rng
+ * parameter on purpose: use randomFor/rngFor from core, keyed by the plant's
+ * genes.seed and node ids, so results don't depend on how time is split.
  * Never mutate the input plant; return a new one.
  */
 import {
@@ -12,7 +14,6 @@ import {
   type PlantId,
   type Player,
   type PlantState,
-  type Rng,
   type SpeciesDef,
 } from '../core';
 
@@ -26,9 +27,8 @@ export function tick(
   env: Environment,
   species: SpeciesDef,
   dtHours: number,
-  random: Rng,
 ): PlantState {
-  void [plant, env, species, dtHours, random];
+  void [plant, env, species, dtHours];
   return notImplemented('sim.tick');
 }
 
@@ -37,9 +37,8 @@ export function applyAction(
   plant: PlantState,
   action: PlantAction,
   species: SpeciesDef,
-  random: Rng,
 ): PlantState {
-  void [plant, action, species, random];
+  void [plant, action, species];
   return notImplemented('sim.applyAction');
 }
 

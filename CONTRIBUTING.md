@@ -30,13 +30,20 @@ npm run check   # typecheck, lint, format check, tests (what CI runs)
 
 3. **Contracts live in `src/core/`.** `src/core/types.ts` and the signatures in each module's `index.ts` are how modules talk to each other. To change one, open a **separate, small PR** containing only that change, and say so in its description, so other tasks can rebase. Don't change a contract inside a feature PR.
 
-4. **Build against fixtures, not other modules.** `src/core/fixtures/` has a test species and plants covering every visible state (seedling, healthy, thirsty, overwatered, leggy, scorched, root-bound, dormant, flowering). Use them until integration.
+4. **Build against fixtures, not other modules.** `src/core/fixtures/` has a test species and plants covering every visible state (seedling, healthy, thirsty, overwatered, leggy, scorched, root-bound, dormant, flowering), plus `largest`, a worst-case plant at every size limit for size and speed tests. Use them until integration.
 
-5. **Deterministic by default.** Simulation, genes and fixtures use the seeded `rng` from `src/core`, never `Math.random`, and the injected `Clock`, never `Date.now`.
+5. **Deterministic by default.** Never use `Math.random` or `Date.now`; use the injected `Clock` for time.
+   - **The simulation uses keyed randomness:** `randomFor(plant.genes.seed, node.id, DECISION_TAG)` from `src/core`. It never draws from a shared stream. Key decisions by seed, node id, a decision tag or an event count, never by tick number.
+   - **Compare that fixed value to something cumulative**, such as `StemNode.budPressure`, which grows by `rate × dtHours`. Never compare it to a per-tick chance like `rate × dtHours`, because then a 6-hour tick and six 1-hour ticks would disagree. The pattern is in the comment on `randomFor` in `src/core/rng.ts`.
+   - One-off events (new starter genes, taking a cutting) take an `Rng` from `rng(seed)`.
 
 6. **Never mutate inputs.** Functions that change a plant return a new `PlantState`.
 
 7. **Validate plants in tests.** Anything that produces a `PlantState` should check it with `validatePlant` (it must return `[]`).
+
+8. **Player ids are public.** A `PlayerId` travels in every shared link. Never use it as a password, token or proof of identity. A future server must authenticate players separately.
+
+9. **Leaf shapes come from `LEAF_SHAPES` in `src/core/types.ts`.** Species may only use those names, and the renderer must draw all of them. Adding one is a contract change; never remove or rename one.
 
 ## Branches and pull requests
 

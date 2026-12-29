@@ -37,6 +37,9 @@ export function validatePlant(plant: PlantState): string[] {
       unit(`node ${n.id} leaf.scorch`, n.leaf.scorch);
     }
     if (n.flower) unit(`node ${n.id} flower.openness`, n.flower.openness);
+    if (!(n.budPressure >= 0) || !Number.isFinite(n.budPressure)) {
+      problems.push(`node ${n.id} budPressure must be a finite number ≥ 0`);
+    }
   }
   const roots = nodes.filter((n) => n.parent === null);
   if (roots.length !== 1) problems.push(`expected exactly 1 root node, found ${roots.length}`);

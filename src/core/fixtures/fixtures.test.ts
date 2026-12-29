@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validatePlant } from '../validate';
-import { allFixtures, buildVine, fixtureGenes, healthy } from './plants';
+import { MAX_LINEAGE, isLeafShape } from '../types';
+import { allFixtures, buildVine, fixtureGenes, healthy, largest } from './plants';
 import { fixtureSpecies } from './species';
 
 describe('fixtures', () => {
@@ -25,8 +26,8 @@ describe('fixtures', () => {
   });
 
   it('are deterministic', () => {
-    const a = buildVine({ mainNodes: 20, branch: { at: 6, nodes: 8 }, internode: 2.6 });
-    const b = buildVine({ mainNodes: 20, branch: { at: 6, nodes: 8 }, internode: 2.6 });
+    const a = buildVine({ mainNodes: 20, branches: [{ at: 6, nodes: 8 }], internode: 2.6 });
+    const b = buildVine({ mainNodes: 20, branches: [{ at: 6, nodes: 8 }], internode: 2.6 });
     expect(a).toEqual(b);
     expect(healthy.structure).toEqual(a.structure);
   });
@@ -46,5 +47,29 @@ describe('fixtures', () => {
     const sizes = vine.structure.nodes.flatMap((n) => (n.leaf ? [n.leaf.size] : []));
     expect(sizes).toHaveLength(10);
     expect(sizes.every((s) => s === 1)).toBe(true);
+  });
+
+  it('largest hits every size limit', () => {
+    expect(largest.structure.nodes).toHaveLength(fixtureSpecies.growth.maxNodes);
+    expect(largest.lineage).toHaveLength(MAX_LINEAGE);
+    expect(largest.structure.nodes.filter((n) => n.bud === 'tip').length).toBeGreaterThan(5);
+    expect(largest.structure.nodes.filter((n) => n.flower).length).toBeGreaterThan(5);
+    expect(largest.genes.variegation.pattern).not.toBe('none');
+  });
+
+  it('largest is not artificially easy to compress', () => {
+    const leaves = largest.structure.nodes.flatMap((n) => (n.leaf ? [n.leaf] : []));
+    const distinct = (f: (l: (typeof leaves)[number]) => number) =>
+      new Set(leaves.map((l) => f(l).toFixed(2))).size;
+    expect(distinct((l) => l.health)).toBeGreaterThan(30);
+    expect(distinct((l) => l.size)).toBeGreaterThan(30);
+    expect(leaves.some((l) => l.yellowing > 0)).toBe(true);
+    expect(leaves.some((l) => l.scorch > 0)).toBe(true);
+    const names = largest.lineage.map((a) => a.plantName);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('fixture species uses only known leaf shapes', () => {
+    expect(fixtureSpecies.genes.leafShapes.every(isLeafShape)).toBe(true);
   });
 });
