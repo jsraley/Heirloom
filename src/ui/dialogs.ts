@@ -31,7 +31,7 @@ export function openCuttingDialog(
   const full = el(
     'p',
     { class: 'hl-note' },
-    'Every pot on your sill is taken, so there is no room.',
+    'Every pot on your sill is taken, so there is no room. Open the link again when one is free.',
   );
   const accept = el('button', { type: 'submit', class: 'hl-button hl-primary' }, 'Plant it');
   const chosen = () => spots.querySelector<HTMLInputElement>('input:checked');

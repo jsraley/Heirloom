@@ -449,3 +449,8 @@ button.hl-pot:hover {
     transform: none;
   }
 }
+
+/* A friend's plant: the close-up, without the care controls. */
+.hl-app .hl-grower {
+  overflow-wrap: anywhere;
+}

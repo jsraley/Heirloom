@@ -7,15 +7,19 @@ import {
   rng,
   validatePlant,
   type KeyValueStorage,
+  type CuttingPayload,
   type PlantState,
   type SaveFile,
 } from '../core';
+import * as render from '../render';
 import { bezierPoint, layoutPlant, toCanvas } from '../render/geometry';
 import { CORRUPT_BACKUP_KEY, SAVE_KEY } from '../save';
+import { buildShareUrl, parseShareHash } from '../share';
 import * as sim from '../sim';
 import { getSpecies } from '../species';
 import { fitPlant } from './fit';
 import { start, type StartOptions } from './index';
+import { NAME_ASKED_KEY } from './sharing';
 
 const WIDTH = 600;
 const HEIGHT = 700;
@@ -66,6 +70,7 @@ beforeEach(() => {
     width: WIDTH,
     height: HEIGHT,
   } as DOMRect);
+  window.history.replaceState(null, '', '/');
   document.body.innerHTML = '<div id="app"></div>';
   root = document.querySelector<HTMLElement>('#app')!;
 });
@@ -414,5 +419,341 @@ describe('start', () => {
     window.dispatchEvent(new Event('pagehide'));
     frame(10_000);
     expect(storage.getItem(SAVE_KEY)).toBeNull();
+  });
+});
+
+describe('sharing', () => {
+  const friendGenes: CuttingPayload = {
+    formatVersion: FORMAT_VERSION,
+    speciesId: 'unset',
+    genes: {
+      seed: 42,
+      leafShape: 0.2,
+      leafSize: 0.5,
+      leafHue: 0.5,
+      leafSaturation: 0.5,
+      leafLightness: 0.5,
+      variegation: { pattern: 'none', amount: 0 },
+      bushiness: 0.5,
+      branching: 0.5,
+      phototropism: 0.5,
+      mutations: [],
+    },
+    lineage: [
+      { plantId: 'friendPlant1', plantName: 'Moss', growerId: 'friend000001', growerName: 'Ada' },
+    ],
+    generation: 1,
+  };
+
+  let share: ReturnType<typeof vi.fn>;
+  let writeText: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    share = vi.fn(async () => {});
+    writeText = vi.fn(async () => {});
+    stubNavigator({ share, clipboard: { writeText } });
+  });
+
+  function stubNavigator(value: object): void {
+    vi.stubGlobal('navigator', value);
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const dialog = (kind: string) => root.querySelector(`[data-dialog="${kind}"]`);
+
+  /** A save with one plant and a second, free pot. */
+  function twoPots(): ReturnType<typeof memoryStorage> {
+    const storage = memoryStorage();
+    boot(storage);
+    stops.pop()!();
+    edit(storage, (file) => (file.windowsill.slots[1]!.unlocked = true));
+    return storage;
+  }
+
+  function cuttingHash(storage: KeyValueStorage, change: Partial<CuttingPayload> = {}): string {
+    const payload = { ...friendGenes, speciesId: plantIn(storage).speciesId, ...change };
+    const url = buildShareUrl('https://x.test/', { kind: 'cutting', payload });
+    return url.slice(url.indexOf('#'));
+  }
+
+  function showcaseHash(change: (plant: PlantState) => void = () => {}): string {
+    const other = memoryStorage();
+    const el = document.createElement('div');
+    start(el, { storage: other, clock: createClock({ realNow: () => real }), random: rng(99) })();
+    const plant = { ...plantIn(other), name: 'Fern', growerId: 'friend000001', growerName: 'Ada' };
+    change(plant);
+    const url = buildShareUrl('https://x.test/', {
+      kind: 'showcase',
+      payload: { formatVersion: FORMAT_VERSION, plant },
+    });
+    return url.slice(url.indexOf('#'));
+  }
+
+  const visit = (hash: string) => window.history.replaceState(null, '', `/${hash}`);
+  const navigate = (hash: string) => {
+    visit(hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+
+  const shareFromPlant = (kind: 'cutting' | 'view' | 'png') => {
+    openPlant();
+    click('[data-action="share"]');
+    click(`[data-share="${kind}"]`);
+  };
+
+  const answerName = (name: string) => {
+    $<HTMLInputElement>('input[name="player"]').value = name;
+    click('[data-dialog="name"] button[type="submit"]');
+  };
+
+  const sharedUrl = () => (share.mock.calls.at(-1)![0] as ShareData).url!;
+  const decoded = (url: string) => parseShareHash(url.slice(url.indexOf('#')))!;
+
+  const accept = () => click('[data-dialog="cutting"] button[type="submit"]');
+
+  it('asks for a name once, stores it, and shares a cutting link with it', async () => {
+    const storage = memoryStorage();
+    boot(storage);
+    const parent = plantIn(storage);
+    shareFromPlant('cutting');
+    expect(share).not.toHaveBeenCalled();
+    answerName('  Robin   the Gardener of very long names  ');
+    await settle();
+    const name = stored(storage).player.displayName;
+    expect(name).toBe('Robin the Gardener of ve');
+    expect(sharedUrl()).toMatch(`${window.location.origin}${import.meta.env.BASE_URL}#c=`);
+    const link = decoded(sharedUrl());
+    if (link.kind !== 'cutting' || !link.result.ok) throw new Error('not a cutting');
+    expect(link.result.value.lineage[0]).toMatchObject({ plantId: parent.id, growerName: name });
+    expect(link.result.value.generation).toBe(1);
+    // Taking a cutting leaves the parent alone.
+    expect(plantIn(storage).structure).toEqual(parent.structure);
+    expect(toast()).toBe('Link shared.');
+
+    click('[data-action="share"]');
+    click('[data-share="view"]');
+    expect(dialog('name')).toBeNull();
+    await settle();
+    const view = decoded(sharedUrl());
+    if (view.kind !== 'showcase' || !view.result.ok) throw new Error('not a view');
+    expect(view.result.value.plant.growerName).toBe(name);
+  });
+
+  it('does not ask again after the player keeps the default name', async () => {
+    const storage = memoryStorage();
+    boot(storage);
+    shareFromPlant('cutting');
+    answerName('');
+    expect(stored(storage).player.displayName).toBe('Gardener');
+    expect(storage.getItem(NAME_ASKED_KEY)).toBe(stored(storage).player.id);
+    click('[data-action="share"]');
+    click('[data-share="cutting"]');
+    expect(dialog('name')).toBeNull();
+    await settle();
+    expect(share).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares nothing when the name dialog is cancelled', () => {
+    const storage = memoryStorage();
+    boot(storage);
+    shareFromPlant('cutting');
+    click('[data-dialog="name"] .hl-quiet');
+    expect(share).not.toHaveBeenCalled();
+    expect(storage.getItem(NAME_ASKED_KEY)).toBeNull();
+  });
+
+  it('copies the link without a share sheet, and shows it when copying fails too', async () => {
+    stubNavigator({ clipboard: { writeText } });
+    boot(memoryStorage());
+    shareFromPlant('cutting');
+    answerName('Robin');
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('#c='));
+    expect(toast()).toBe('Link copied.');
+
+    writeText.mockRejectedValue(new Error('NotAllowedError'));
+    click('[data-action="share"]');
+    click('[data-share="cutting"]');
+    await settle();
+    expect($<HTMLInputElement>('input[name="link"]').value).toContain('#c=');
+  });
+
+  it('plants a cutting link in the free pot and clears the hash', () => {
+    const storage = twoPots();
+    visit(cuttingHash(storage));
+    boot(storage);
+    expect(root.textContent).toContain("Plant this cutting from Ada's Moss?");
+    accept();
+    const file = stored(storage);
+    expect(file.plants).toHaveLength(2);
+    const planted = file.plants[1]!;
+    expect(file.windowsill.slots[1]!.plantId).toBe(planted.id);
+    expect(planted).toMatchObject({ name: 'Moss', growerId: file.player.id, generation: 1 });
+    expect(planted.genes.seed).toBe(42);
+    expect(planted.lineage).toEqual(friendGenes.lineage);
+    expect(validatePlant(planted)).toEqual([]);
+    expect(window.location.hash).toBe('');
+    expect(dialog('cutting')).toBeNull();
+
+    click(`button[data-plant="${planted.id}"]`);
+    click('[data-action="ancestry"]');
+    expect(dialog('ancestry')!.textContent).toContain("Ada's Moss");
+  });
+
+  it('opens a link that arrives while the game is running, and forgets a declined one', () => {
+    const storage = twoPots();
+    boot(storage);
+    navigate(cuttingHash(storage));
+    click('[data-dialog="cutting"] .hl-row button[type="button"]');
+    expect(dialog('cutting')).toBeNull();
+    expect(window.location.hash).toBe('');
+    expect(stored(storage).plants).toHaveLength(1);
+  });
+
+  it('explains when no pot is free', () => {
+    const storage = memoryStorage();
+    boot(storage);
+    navigate(cuttingHash(storage));
+    expect(dialog('cutting')!.textContent).toContain('Every pot on your sill is taken');
+    expect($('[data-dialog="cutting"] button[type="submit"]').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('never shows a name from a link as HTML, and cuts it short', () => {
+    const storage = twoPots();
+    boot(storage);
+    const lineage = [
+      {
+        ...friendGenes.lineage[0]!,
+        growerName: '<img src=x onerror=alert(1)>\u202E' + 'a'.repeat(99),
+      },
+    ];
+    navigate(cuttingHash(storage, { lineage }));
+    expect(root.querySelector('img')).toBeNull();
+    expect(dialog('cutting')!.textContent).toContain('<img src=x');
+    accept();
+    expect(stored(storage).plants[1]!.lineage[0]!.growerName).toHaveLength(24);
+  });
+
+  it.each([
+    ['a corrupt cutting', '#c=AWNub3QtYS1yZWFsLWxpbms'],
+    ['a garbled view', '#v=!!!'],
+  ])('leaves the save unchanged for %s', (_, hash) => {
+    const storage = twoPots();
+    visit(hash);
+    boot(storage);
+    const before = storage.getItem(SAVE_KEY);
+    expect(toast()).toMatch(/broken|damaged/);
+    expect(dialog('cutting')).toBeNull();
+    expect(root.querySelector('.hl-friend')).toBeNull();
+    expect(window.location.hash).toBe('');
+    navigate(hash);
+    expect(storage.getItem(SAVE_KEY)).toBe(before);
+  });
+
+  it('rejects a species it does not know', () => {
+    const storage = twoPots();
+    boot(storage);
+    navigate(cuttingHash(storage, { speciesId: 'triffid' }));
+    expect(toast()).toMatch(/doesn’t know/);
+    expect(dialog('cutting')).toBeNull();
+  });
+
+  it('shows a view link read-only, without changing the save', () => {
+    const storage = twoPots();
+    boot(storage);
+    const before = storage.getItem(SAVE_KEY);
+    const drawn = vi.spyOn(render, 'drawPlant');
+    navigate(showcaseHash());
+    const view = $('.hl-friend');
+    expect(view.textContent).toContain('Fern');
+    expect(view.textContent).toContain('Grown by Ada');
+    expect($('.hl-page:not(.hl-friend)').hidden).toBe(true);
+    expect(view.querySelector('[data-action="water"]')).toBeNull();
+    frame();
+    expect(drawn).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ name: 'Fern' }),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(storage.getItem(SAVE_KEY)).toBe(before);
+
+    click('[data-action="leave-view"]');
+    expect(root.querySelector('.hl-friend')).toBeNull();
+    expect($('.hl-home').hidden).toBe(false);
+    expect(window.location.hash).toBe('');
+    expect(storage.getItem(SAVE_KEY)).toBe(before);
+  });
+
+  it('closes the view when the browser goes back', () => {
+    boot(memoryStorage());
+    navigate(showcaseHash());
+    navigate('');
+    expect(root.querySelector('.hl-friend')).toBeNull();
+  });
+
+  it('takes a cutting from a view', () => {
+    const storage = twoPots();
+    const hash = showcaseHash();
+    visit(hash);
+    boot(storage);
+    click('[data-action="take-cutting"]');
+    click('[data-dialog="cutting"] .hl-row button[type="button"]');
+    // Declining goes back to the view, and a reload would show it again.
+    expect(root.querySelector('.hl-friend')).not.toBeNull();
+    expect(window.location.hash).toBe(hash);
+
+    click('[data-action="take-cutting"]');
+    accept();
+    const planted = stored(storage).plants[1]!;
+    expect(planted.lineage[0]).toMatchObject({ plantName: 'Fern', growerName: 'Ada' });
+    expect(validatePlant(planted)).toEqual([]);
+    expect(root.querySelector('.hl-friend')).toBeNull();
+    expect(window.location.hash).toBe('');
+  });
+
+  describe('pictures', () => {
+    const png = new Blob(['png'], { type: 'image/png' });
+    let download: ReturnType<typeof vi.fn<(name: string) => void>>;
+
+    beforeEach(() => {
+      download = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        download(this.download);
+      });
+      URL.createObjectURL = vi.fn(() => 'blob:x');
+      URL.revokeObjectURL = vi.fn();
+    });
+
+    it('downloads a picture of one plant', async () => {
+      const toPNG = vi.spyOn(render, 'renderToPNG').mockResolvedValue(png);
+      boot(memoryStorage());
+      shareFromPlant('png');
+      await settle();
+      expect(toPNG).toHaveBeenCalledTimes(1);
+      expect(download).toHaveBeenCalledWith(expect.stringMatching(/^heirloom-.+\.png$/));
+      expect(toast()).toBe('Picture saved.');
+    });
+
+    it('hands the file to the share sheet where it takes files', async () => {
+      stubNavigator({ share, canShare: () => true });
+      vi.spyOn(render, 'renderToPNG').mockResolvedValue(png);
+      boot(memoryStorage());
+      shareFromPlant('png');
+      await settle();
+      const data = share.mock.calls[0]![0] as ShareData;
+      expect(data.files![0]!.type).toBe('image/png');
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it('draws the whole windowsill', async () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(png));
+      boot(memoryStorage());
+      click('[data-action="sill-png"]');
+      await settle();
+      expect(download).toHaveBeenCalledWith('heirloom-windowsill.png');
+    });
   });
 });

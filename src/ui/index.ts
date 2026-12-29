@@ -9,8 +9,10 @@ import {
   type SaveFile,
   type WindowsillAction,
 } from '../core';
+import type { FriendView } from './friendView';
 import { createUI } from './mount';
 
+export type { FriendView } from './friendView';
 export { registerPWA, type RegisterPWAOptions } from './pwa';
 
 /** Everything the UI needs to draw a frame. */
@@ -48,6 +50,15 @@ export interface UIHandle {
   update(state: ViewState): void;
   /** A short, non-blocking message ("Link copied"). */
   toast(message: string): void;
+  /** Ask for the player's display name. Cancelling calls nothing. */
+  askName(current: string, maxLength: number, onSubmit: (name: string) => void): void;
+  /** Show a link for the player to copy by hand. */
+  showLink(url: string): void;
+  /**
+   * Show a friend's plant in place of the game, or go back with null. Returns
+   * the canvas to draw it on.
+   */
+  showFriend(view: FriendView | null): HTMLCanvasElement | null;
   destroy(): void;
 }
 
