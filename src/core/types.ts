@@ -170,18 +170,16 @@ export interface PlantCondition {
     rootBound: Unit;
   };
   /**
-   * Game hours since the plant last got care that helped it.
-   * The sim adds dtHours in tick. applyAction resets it to 0 only for care that
-   * addresses the plant's biggest current stress (water for drought, a move for
-   * light stress, a repot when root-bound, ...); with no notable stress, any
-   * care resets it. Poking a struggling plant with unrelated actions does not.
-   * Accumulating keeps it independent of how catch-up splits time into chunks.
+   * Game hours since the player last cared for this plant (any PlantAction).
+   * The sim adds dtHours in tick and resets it to 0 in applyAction, for any
+   * care. Accumulating keeps it independent of how catch-up splits time.
    */
   hoursUnattended: number;
   /**
    * Set once hoursUnattended passes species.needs.dormancyAfterHours: the plant
-   * stops getting worse. It wakes (dormant = false) exactly when hoursUnattended
-   * is reset, so a dormant plant always has hoursUnattended above that threshold.
+   * stops getting worse. Any care resets hoursUnattended, but a dormant plant
+   * only wakes when the care addresses its biggest stress (water for drought,
+   * a move for light, ...), so a dormant plant may have hoursUnattended 0.
    */
   dormant: boolean;
 }
