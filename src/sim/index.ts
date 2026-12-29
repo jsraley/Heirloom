@@ -32,7 +32,10 @@ export function tick(
   return notImplemented('sim.tick');
 }
 
-/** Apply a care action. Prune removes the node's whole subtree and wakes buds nearby. */
+/**
+ * Apply a care action. Prune removes the node's whole subtree and wakes buds nearby.
+ * Every action resets condition.hoursUnattended to 0 (and so ends dormancy).
+ */
 export function applyAction(
   plant: PlantState,
   action: PlantAction,

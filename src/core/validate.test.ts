@@ -43,6 +43,7 @@ describe('validatePlant', () => {
 
   it('catches NaN and non-finite numbers', () => {
     expect(broken((p) => (p.ageHours = NaN)).join()).toMatch(/ageHours/);
+    expect(broken((p) => (p.condition.hoursUnattended = -1)).join()).toMatch(/hoursUnattended/);
     expect(broken((p) => (p.generation = NaN)).join()).toMatch(/generation/);
     expect(broken((p) => (p.generation = 1.5)).join()).toMatch(/generation/);
     expect(broken((p) => (p.pot.size = NaN)).join()).toMatch(/pot.size/);

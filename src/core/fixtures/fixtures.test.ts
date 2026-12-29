@@ -21,6 +21,9 @@ describe('fixtures', () => {
     expect(f.scorched.condition.stress.highLight).toBeGreaterThan(0.5);
     expect(f.rootBound.structure.rootFullness).toBeGreaterThanOrEqual(1);
     expect(f.dormant.condition.dormant).toBe(true);
+    expect(f.dormant.condition.hoursUnattended).toBeGreaterThan(
+      fixtureSpecies.needs.dormancyAfterHours,
+    );
     expect(f.flowering.structure.nodes.some((n) => n.flower)).toBe(true);
     expect(f.seedling.structure.nodes.length).toBeLessThan(10);
   });

@@ -169,7 +169,16 @@ export interface PlantCondition {
     highLight: Unit;
     rootBound: Unit;
   };
-  /** Set after long neglect: the plant stops getting worse until cared for. */
+  /**
+   * Game hours since the player last cared for this plant (any PlantAction).
+   * The sim adds dtHours in tick and resets it to 0 in applyAction. Accumulating
+   * keeps it independent of how catch-up splits time into chunks.
+   */
+  hoursUnattended: number;
+  /**
+   * Set once hoursUnattended passes species.needs.dormancyAfterHours: the plant
+   * stops getting worse until cared for.
+   */
   dormant: boolean;
 }
 
