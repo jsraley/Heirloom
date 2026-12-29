@@ -19,7 +19,6 @@ import {
   load,
   newSave,
   resetSave,
-  resyncClock,
   save as writeSave,
   SAVE_KEY,
 } from '../save';
@@ -30,6 +29,13 @@ import { shouldAutosave, shouldSimulate } from './autosave';
 import { capResolution, fitPlant } from './fit';
 import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
 import { createSharing } from './sharing';
+
+/**
+ * Bumped by every tab on every write, next to the save. A tab only writes when
+ * the revision is still the one it last saw; otherwise another tab wrote first,
+ * and it takes that save instead, so a stale copy never replaces a newer one.
+ */
+export const REVISION_KEY = 'heirloom:save:rev';
 
 /** Used until there is a way to ask for a name (sharing is when it matters). */
 export const DEFAULT_PLAYER_NAME = 'Gardener';
@@ -62,9 +68,20 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
 
   const stored = readText(storage);
   const loaded = load(storage);
-  let file: SaveFile = loaded
-    ? resyncClock(loaded, clock.now())
-    : newSave(clock, DEFAULT_PLAYER_NAME);
+  if (loaded) alignClock(loaded);
+  let file: SaveFile = loaded ?? newSave(clock, DEFAULT_PLAYER_NAME);
+  let revision = readRevision(storage);
+
+  /**
+   * A save can be ahead of this tab's clock: another tab skipped or sped up
+   * time, or the device clock went back. Its plants are already simulated to
+   * lastSimulatedAt, so move the clock forward to match. (Pulling the save's
+   * time back instead would simulate those hours a second time.)
+   */
+  function alignClock(save: SaveFile): void {
+    const ahead = save.lastSimulatedAt - clock.now();
+    if (ahead > 0) clock.skip(ahead);
+  }
 
   let selectedPlantId: PlantId | null = null;
   let pendingCutting: CuttingPayload | null = null;
@@ -167,11 +184,47 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     });
   }
 
+  /**
+   * If another tab saved since this one last read or wrote, take its save.
+   * Returns false if this tab must stop (the save is gone or from a newer version).
+   */
+  function syncFromStorage(): boolean {
+    const current = readRevision(storage);
+    if (current === revision) return true;
+    return adoptStored();
+  }
+
+  function adoptStored(): boolean {
+    if (readText(storage) === null) {
+      // Reset elsewhere.
+      stop();
+      options.reload();
+      return false;
+    }
+    try {
+      const other = load(storage);
+      revision = readRevision(storage);
+      if (!other) return true;
+      alignClock(other);
+      file = other;
+      drawn = null;
+      return true;
+    } catch {
+      stop();
+      options.onOutdated();
+      return false;
+    }
+  }
+
   function persist(): void {
     if (stopped) return;
     lastSavedAt = frameTime;
+    if (!syncFromStorage()) return;
+    advance();
     try {
       writeSave(storage, file);
+      revision = readRevision(storage) + 1;
+      storage.setItem(REVISION_KEY, String(revision));
       saveFailing = false;
     } catch (error) {
       if (saveFailing) return;
@@ -183,6 +236,8 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
 
   /** Run a player's change against an up-to-date save, then save and redraw. */
   function act(change: () => SaveFile | null, failure: string): void {
+    // Start from the newest save, so another tab's change isn't undone.
+    if (!syncFromStorage()) return;
     try {
       advance();
       const next = change();
@@ -242,23 +297,9 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
 
   // Another tab saved: take its game, so this one doesn't overwrite it later.
   const onStorage = (event: StorageEvent) => {
-    if (stopped || (event.key !== null && event.key !== SAVE_KEY)) return;
-    if (readText(storage) === null) {
-      // Reset elsewhere.
-      stop();
-      options.reload();
-      return;
-    }
-    try {
-      const other = load(storage);
-      if (!other) return;
-      file = resyncClock(other, clock.now());
-      drawn = null;
-      refresh();
-    } catch {
-      stop();
-      options.onOutdated();
-    }
+    if (stopped) return;
+    if (event.key !== null && event.key !== SAVE_KEY && event.key !== REVISION_KEY) return;
+    if (adoptStored()) refresh();
   };
 
   function stop(): void {
@@ -273,8 +314,10 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   if (!loaded && stored !== null && readText(storage, CORRUPT_BACKUP_KEY) === stored) {
     ui.toast('Your old save couldn’t be read. A copy was kept, and a new game started.');
   }
-  file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  // Catch up first: a starter added to an old, empty save must not be aged
+  // through the time the game was closed.
   advance();
+  file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
   persist();
   refresh();
   document.addEventListener('visibilitychange', onVisibility);
@@ -286,6 +329,11 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     stop();
     ui.destroy();
   };
+}
+
+function readRevision(storage: KeyValueStorage): number {
+  const n = Number(readText(storage, REVISION_KEY));
+  return Number.isSafeInteger(n) && n >= 0 ? n : 0;
 }
 
 function readText(storage: KeyValueStorage, key: string = SAVE_KEY): string | null {

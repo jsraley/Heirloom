@@ -76,8 +76,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function boot(storage: KeyValueStorage, options: StartOptions = {}) {
-  const stop = start(root, {
+function boot(storage: KeyValueStorage, options: StartOptions = {}, into: HTMLElement = root) {
+  const stop = start(into, {
     storage,
     clock: createClock({ realNow: () => real }),
     random: rng(7),
@@ -165,12 +165,29 @@ describe('start', () => {
     expect(strokes).toBeGreaterThan(first);
   });
 
-  it('pulls back a save that is ahead of the clock', () => {
+  it('moves the clock forward to a save that is ahead, without simulating it twice', () => {
     const storage = memoryStorage();
     boot(storage)();
     edit(storage, (file) => (file.lastSimulatedAt = real + 100 * HOUR_MS));
+    const age = plantIn(storage).ageHours;
     boot(storage);
-    expect(stored(storage).lastSimulatedAt).toBe(real);
+    frame(1000);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(stored(storage).lastSimulatedAt).toBeGreaterThanOrEqual(real + 100 * HOUR_MS);
+    expect(plantIn(storage).ageHours - age).toBeLessThan(0.01);
+  });
+
+  it('does not age a starter added to an old, empty save', () => {
+    const storage = memoryStorage();
+    boot(storage)();
+    edit(storage, (file) => {
+      file.plants = [];
+      file.windowsill.slots[0]!.plantId = null;
+      file.lastSimulatedAt = real - 10 * 24 * HOUR_MS;
+    });
+    boot(storage);
+    expect(stored(storage).plants).toHaveLength(1);
+    expect(plantIn(storage).ageHours).toBeLessThan(0.01);
   });
 
   it('waters the plant and saves at once', () => {
@@ -321,6 +338,47 @@ describe('start', () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(plantIn(storage).name).toBe('From elsewhere');
     expect(root.textContent).toContain('From elsewhere');
+  });
+
+  describe('two tabs', () => {
+    const secondTab = () => {
+      const el = document.createElement('div');
+      document.body.append(el);
+      return el;
+    };
+
+    it("never lets a stale tab's autosave undo the other tab's action", () => {
+      const storage = memoryStorage();
+      boot(storage)();
+      edit(storage, (file) => (file.plants[0]!.condition.soilMoisture = 0.1));
+      boot(storage);
+      boot(storage, {}, secondTab());
+      openPlant();
+      click('[data-action="water"]');
+      // Tab B autosaves before it hears about tab A's write.
+      window.dispatchEvent(new Event('pagehide'));
+      expect(plantIn(storage).condition.soilMoisture).toBeGreaterThan(0.4);
+      window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY }));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(plantIn(storage).condition.soilMoisture).toBeGreaterThan(0.4);
+    });
+
+    // The cause of double simulation: a tab that takes a save from the future
+    // pulled its time back, so the tab that was ahead simulated those hours again.
+    it('never pulls back the time of a save taken from a tab that is ahead', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      const before = plantIn(storage).ageHours;
+      edit(storage, (file) => {
+        file.lastSimulatedAt = real + 6 * HOUR_MS;
+        file.plants[0]!.ageHours = before + 6;
+      });
+      window.dispatchEvent(new StorageEvent('storage', { key: SAVE_KEY }));
+      frame(16);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(stored(storage).lastSimulatedAt).toBeGreaterThanOrEqual(real + 6 * HOUR_MS - 1000);
+      expect(plantIn(storage).ageHours - (before + 6)).toBeLessThan(0.01);
+    });
   });
 
   it('shows dev tools only when asked', () => {
