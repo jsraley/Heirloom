@@ -99,6 +99,7 @@ function expectSamePlant(actual: PlantState, expected: PlantState) {
   for (const [k, v] of Object.entries(c.stress)) {
     expectClose(v, expected.condition.stress[k as keyof typeof c.stress], SCALE.unit);
   }
+  expectClose(c.hoursUnattended, expected.condition.hoursUnattended, SCALE.hoursUnattended);
   expectClose(actual.flowering.progress, expected.flowering.progress, SCALE.unit);
   expectClose(actual.plantedAt, expected.plantedAt, 1);
   expectClose(actual.ageHours, expected.ageHours, SCALE.ageHours);
@@ -163,6 +164,14 @@ describe('showcase round trip', () => {
   it('does not drift when re-shared', () => {
     const once = roundTrip(noisy(largest, 9));
     expect(roundTrip(once)).toEqual(once);
+  });
+
+  it('keeps hoursUnattended, including very long neglect', () => {
+    for (const hours of [0, 47.99, 48.01, 100_000.25]) {
+      const plant = structuredClone(allFixtures.dormant);
+      plant.condition.hoursUnattended = hours;
+      expect(roundTrip(plant).condition.hoursUnattended).toBe(hours);
+    }
   });
 
   it('keeps budPressure', () => {

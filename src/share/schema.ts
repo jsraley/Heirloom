@@ -42,6 +42,7 @@ export const SCALE = {
   budPressure: 16,
   rootFullness: 1000,
   ageHours: 100,
+  hoursUnattended: 100,
 } as const;
 
 /** Sizes the decoder accepts. The encoder refuses anything beyond them. */
@@ -313,6 +314,7 @@ function plant(s: Session, p: PlantState | undefined): PlantState {
       highLight: s.unit(c?.stress.highLight),
       rootBound: s.unit(c?.stress.rootBound),
     },
+    hoursUnattended: s.signed('hoursUnattended', c?.hoursUnattended, SCALE.hoursUnattended),
     dormant: s.flag('dormant', c?.dormant),
   };
   const pot = {
