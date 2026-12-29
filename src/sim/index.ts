@@ -69,7 +69,8 @@ export function tick(
 
 /**
  * Apply a care action. Prune removes the node's whole subtree and wakes buds nearby.
- * Every action resets condition.hoursUnattended to 0 (and so ends dormancy).
+ * Care that addresses the biggest stress resets condition.hoursUnattended and wakes
+ * the plant (see PlantCondition in core). `moved` is sent by src/app after a move.
  */
 export function applyAction(
   plant: PlantState,

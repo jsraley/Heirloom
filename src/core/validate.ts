@@ -1,10 +1,11 @@
-import { MAX_LINEAGE, type Genes, type PlantState } from './types';
+import { MAX_LINEAGE, type Genes, type PlantState, type SpeciesDef } from './types';
 
 /**
  * Structural checks on a plant. Returns human-readable problems; empty means valid.
  * Use in tests for every module that produces or transforms a PlantState.
+ * Pass the plant's species for the checks that depend on it.
  */
-export function validatePlant(plant: PlantState): string[] {
+export function validatePlant(plant: PlantState, species?: SpeciesDef): string[] {
   const problems: string[] = [];
   const unit = (label: string, v: number) => {
     if (!(v >= 0 && v <= 1)) problems.push(`${label} must be 0..1, got ${v}`);
@@ -69,6 +70,15 @@ export function validatePlant(plant: PlantState): string[] {
   for (const [k, v] of Object.entries(c.stress)) unit(`stress.${k}`, v);
   if (!(c.hoursUnattended >= 0) || !Number.isFinite(c.hoursUnattended)) {
     problems.push('condition.hoursUnattended must be a finite number ≥ 0');
+  }
+  // A plant wakes exactly when hoursUnattended resets (see PlantCondition).
+  if (c.dormant && c.hoursUnattended === 0) {
+    problems.push('a dormant plant cannot have hoursUnattended 0 (waking resets both)');
+  }
+  if (species && c.dormant && c.hoursUnattended < species.needs.dormancyAfterHours) {
+    problems.push(
+      `dormant before dormancyAfterHours (${c.hoursUnattended} < ${species.needs.dormancyAfterHours})`,
+    );
   }
 
   unit('flowering.progress', plant.flowering.progress);
