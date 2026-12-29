@@ -95,7 +95,8 @@ export function buildVine(o: VineOptions): Pick<PlantState, 'structure'> & { age
       prev = n;
     }
     const unfurling = o.unfurling ?? 2;
-    chain.slice(-unfurling).forEach((n, i, arr) => {
+    // slice(-0) would return the whole chain, so guard zero explicitly.
+    (unfurling > 0 ? chain.slice(-unfurling) : []).forEach((n, i, arr) => {
       if (n.leaf) n.leaf.size = (i + 1) / (arr.length + 1);
     });
     if (prev !== from) prev.bud = 'tip';

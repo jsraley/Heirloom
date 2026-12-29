@@ -20,7 +20,7 @@ export interface ClockOptions {
 
 export function createClock(options: ClockOptions = {}): Clock {
   const realNow = options.realNow ?? Date.now;
-  let multiplier = options.multiplier ?? 1;
+  let multiplier = checkMultiplier(options.multiplier ?? 1);
   // Game time = anchorGame + (real - anchorReal) * multiplier
   let anchorReal = realNow();
   let anchorGame = anchorReal;
@@ -31,16 +31,25 @@ export function createClock(options: ClockOptions = {}): Clock {
       return multiplier;
     },
     setMultiplier(m) {
-      if (!(m > 0)) throw new Error('Clock multiplier must be positive');
+      checkMultiplier(m);
       anchorGame = now();
       anchorReal = realNow();
       multiplier = m;
     },
     skip(ms) {
-      if (ms < 0) throw new Error('Clock cannot skip backwards');
+      if (!(ms >= 0) || !Number.isFinite(ms)) {
+        throw new Error(`Clock can only skip forward by a finite amount, got ${ms}`);
+      }
       anchorGame += ms;
     },
   };
+}
+
+function checkMultiplier(m: number): number {
+  if (!(m > 0) || !Number.isFinite(m)) {
+    throw new Error(`Clock multiplier must be a positive finite number, got ${m}`);
+  }
+  return m;
 }
 
 export const HOUR_MS = 60 * 60 * 1000;

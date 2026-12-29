@@ -40,4 +40,11 @@ describe('fixtures', () => {
   it('share sensible base genes', () => {
     expect(healthy.genes).toEqual(fixtureGenes);
   });
+
+  it('leaves every leaf full size when unfurling is 0', () => {
+    const vine = buildVine({ mainNodes: 10, internode: 2, unfurling: 0 });
+    const sizes = vine.structure.nodes.flatMap((n) => (n.leaf ? [n.leaf.size] : []));
+    expect(sizes).toHaveLength(10);
+    expect(sizes.every((s) => s === 1)).toBe(true);
+  });
 });

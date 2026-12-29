@@ -39,3 +39,22 @@ describe('clock', () => {
     expect(() => clock.setMultiplier(0)).toThrow();
   });
 });
+
+describe('clock input checks', () => {
+  it('rejects NaN and infinite skips without breaking the clock', () => {
+    const clock = createClock({ realNow: fakeTime().realNow });
+    const before = clock.now();
+    expect(() => clock.skip(NaN)).toThrow();
+    expect(() => clock.skip(Infinity)).toThrow();
+    expect(clock.now()).toBe(before);
+  });
+
+  it('rejects bad multipliers, including at creation', () => {
+    expect(() => createClock({ multiplier: 0 })).toThrow();
+    expect(() => createClock({ multiplier: -1 })).toThrow();
+    expect(() => createClock({ multiplier: NaN })).toThrow();
+    const clock = createClock({ realNow: fakeTime().realNow });
+    expect(() => clock.setMultiplier(Infinity)).toThrow();
+    expect(() => clock.setMultiplier(NaN)).toThrow();
+  });
+});

@@ -19,8 +19,17 @@ export function validatePlant(plant: PlantState): string[] {
     if (byId.has(n.id)) problems.push(`duplicate node id ${n.id}`);
     byId.set(n.id, n);
     if (n.id >= nextNodeId) problems.push(`node id ${n.id} is not below nextNodeId ${nextNodeId}`);
-    if (!(n.length >= 0)) problems.push(`node ${n.id} has negative length`);
-    if (!(n.thickness > 0)) problems.push(`node ${n.id} must have positive thickness`);
+    if (!(n.length >= 0) || !Number.isFinite(n.length)) {
+      problems.push(`node ${n.id} length must be a finite number ≥ 0`);
+    }
+    if (!(n.thickness > 0) || !Number.isFinite(n.thickness)) {
+      problems.push(`node ${n.id} must have finite positive thickness`);
+    }
+    if (!Number.isFinite(n.angle)) problems.push(`node ${n.id} angle must be finite`);
+    if (!Number.isFinite(n.bornAtHours)) problems.push(`node ${n.id} bornAtHours must be finite`);
+    if (n.leaf && !Number.isFinite(n.leaf.angle)) {
+      problems.push(`node ${n.id} leaf.angle must be finite`);
+    }
     if (n.leaf) {
       unit(`node ${n.id} leaf.size`, n.leaf.size);
       unit(`node ${n.id} leaf.health`, n.leaf.health);
@@ -46,7 +55,8 @@ export function validatePlant(plant: PlantState): string[] {
     }
     if (steps > nodes.length) problems.push(`cycle detected at node ${n.id}`);
   }
-  if (!(plant.structure.rootFullness >= 0)) problems.push('rootFullness must be ≥ 0');
+  const rf = plant.structure.rootFullness;
+  if (!(rf >= 0) || !Number.isFinite(rf)) problems.push('rootFullness must be a finite number ≥ 0');
 
   const c = plant.condition;
   unit('soilMoisture', c.soilMoisture);
@@ -56,12 +66,22 @@ export function validatePlant(plant: PlantState): string[] {
   for (const [k, v] of Object.entries(c.stress)) unit(`stress.${k}`, v);
 
   unit('flowering.progress', plant.flowering.progress);
-  if (plant.pot.size < 1) problems.push('pot.size must be ≥ 1');
+  if (!(plant.pot.size >= 1) || !Number.isInteger(plant.pot.size)) {
+    problems.push(`pot.size must be an integer ≥ 1, got ${plant.pot.size}`);
+  }
   if (plant.lineage.length > MAX_LINEAGE) {
     problems.push(`lineage longer than ${MAX_LINEAGE}`);
   }
-  if (plant.generation < 0) problems.push('generation must be ≥ 0');
-  if (plant.ageHours < 0) problems.push('ageHours must be ≥ 0');
+  if (!(plant.generation >= 0) || !Number.isInteger(plant.generation)) {
+    problems.push(`generation must be an integer ≥ 0, got ${plant.generation}`);
+  }
+  if (!(plant.ageHours >= 0) || !Number.isFinite(plant.ageHours)) {
+    problems.push(`ageHours must be a finite number ≥ 0, got ${plant.ageHours}`);
+  }
+  const bloomCount = plant.flowering.bloomCount;
+  if (!(bloomCount >= 0) || !Number.isInteger(bloomCount)) {
+    problems.push(`flowering.bloomCount must be an integer ≥ 0, got ${bloomCount}`);
+  }
   return problems;
 }
 

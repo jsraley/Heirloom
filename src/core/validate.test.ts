@@ -40,4 +40,16 @@ describe('validatePlant', () => {
   it('catches ids at or above nextNodeId', () => {
     expect(broken((p) => (p.structure.nextNodeId = 1)).join()).toMatch(/nextNodeId/);
   });
+
+  it('catches NaN and non-finite numbers', () => {
+    expect(broken((p) => (p.ageHours = NaN)).join()).toMatch(/ageHours/);
+    expect(broken((p) => (p.generation = NaN)).join()).toMatch(/generation/);
+    expect(broken((p) => (p.generation = 1.5)).join()).toMatch(/generation/);
+    expect(broken((p) => (p.pot.size = NaN)).join()).toMatch(/pot.size/);
+    expect(broken((p) => (p.flowering.bloomCount = NaN)).join()).toMatch(/bloomCount/);
+    expect(broken((p) => (p.structure.rootFullness = Infinity)).join()).toMatch(/rootFullness/);
+    expect(broken((p) => (p.structure.nodes[2]!.angle = NaN)).join()).toMatch(/angle/);
+    expect(broken((p) => (p.structure.nodes[2]!.bornAtHours = NaN)).join()).toMatch(/bornAtHours/);
+    expect(broken((p) => (p.structure.nodes[2]!.length = NaN)).join()).toMatch(/length/);
+  });
 });

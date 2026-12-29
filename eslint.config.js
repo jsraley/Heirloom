@@ -7,6 +7,11 @@ import prettier from 'eslint-config-prettier';
 // itself and from src/core. Only src/app wires modules together.
 const MODULES = ['sim', 'render', 'species', 'share', 'save', 'ui'];
 
+// Matches a relative import that reaches a module folder by any route:
+// '../render', './../render', '../../render/x', '../../src/render'.
+// At least one '../' is required, so a local './species' file never matches.
+const reaching = (mods) => `^(\\./)*(\\.\\./)+(\\.\\.?/)*(src/)?(${mods.join('|')})(/|$)`;
+
 export default tseslint.config(
   { ignores: ['dist/', 'node_modules/', 'coverage/'] },
   js.configs.recommended,
@@ -23,7 +28,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: `^(\\.\\./)+(${[...MODULES, 'app'].join('|')})(/|$)`,
+              regex: reaching([...MODULES, 'app']),
               message: 'src/core must not depend on any other module.',
             },
           ],
@@ -39,9 +44,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: `^(\\.\\./)+(${MODULES.filter((o) => o !== m)
-                .concat('app')
-                .join('|')})(/|$)`,
+              regex: reaching(MODULES.filter((o) => o !== m).concat('app')),
               message: `src/${m} may import only from itself and src/core. Wiring modules together belongs in src/app.`,
             },
           ],
