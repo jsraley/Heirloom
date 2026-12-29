@@ -27,7 +27,9 @@ import { getSpecies } from '../species';
 import { mountUI, type UIHandle } from '../ui';
 import { shouldAutosave, shouldSimulate } from './autosave';
 import { capResolution, fitPlant } from './fit';
+import { DEFAULT_PLAYER_NAME } from './names';
 import { addStarterPlant, applyPlantAction, findPlant, movePlant } from './saveOps';
+import { openedLink } from './links';
 import { createSharing } from './sharing';
 
 /**
@@ -36,9 +38,6 @@ import { createSharing } from './sharing';
  * and it takes that save instead, so a stale copy never replaces a newer one.
  */
 export const REVISION_KEY = 'heirloom:save:rev';
-
-/** Used until there is a way to ask for a name (sharing is when it matters). */
-export const DEFAULT_PLAYER_NAME = 'Gardener';
 
 export interface GameOptions {
   storage: KeyValueStorage;
@@ -152,18 +151,32 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
 
   const sharing = createSharing({
     clock,
+    random: options.random,
+    storage,
+    ui,
     getSave: () => file,
-    commit: (next) => {
-      file = next;
-      persist();
+    change: (change, failure) => act(() => change(file), failure),
+    showSill: () => {
+      selectedPlantId = null;
+      drawn = null;
       refresh();
     },
-    toast: (message) => ui.toast(message),
     setPendingCutting: (cutting) => {
       pendingCutting = cutting;
       refresh();
     },
+    linkEnded: () => {
+      // Nothing from the link was planted: an empty sill gets its starter now.
+      if (!sharing.busy() && file.plants.length === 0) giveStarter();
+    },
   });
+
+  function giveStarter(): void {
+    act(
+      () => addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() }),
+      'That didn’t work. Please try again.',
+    );
+  }
 
   function refresh(): void {
     ui.update({ save: file, selectedPlantId, pendingCutting, dev });
@@ -279,6 +292,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     try {
       // Real time for the sway, so the dev speed controls don't shake the plant.
       draw(timestamp / 1000);
+      sharing.draw(timestamp / 1000);
     } catch (error) {
       if (!drawFailed) console.error('Drawing failed', error);
       drawFailed = true;
@@ -305,6 +319,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    sharing.destroy();
     cancelAnimationFrame(frameId);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('pagehide', saveNow);
@@ -317,13 +332,24 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   // Catch up first: a starter added to an old, empty save must not be aged
   // through the time the game was closed.
   advance();
-  file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  // Someone arriving with a friend's link (a cutting, or a plant to view and
+  // take a cutting from) can make that cutting their first plant, in the first
+  // pot. The starter waits until the link is done with (see linkEnded).
+  const arrival = openedLink(window.location.hash)?.kind;
+  if (arrival !== 'cutting' && arrival !== 'showcase') {
+    file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
+  }
   persist();
   refresh();
-  document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('pagehide', saveNow);
-  window.addEventListener('storage', onStorage);
-  frameId = requestAnimationFrame(frame);
+  // Saving can stop the game (reset or upgraded elsewhere): then start nothing,
+  // since stop() has already run and wouldn't remove it.
+  if (!stopped) {
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('storage', onStorage);
+    frameId = requestAnimationFrame(frame);
+    sharing.start();
+  }
 
   return () => {
     stop();

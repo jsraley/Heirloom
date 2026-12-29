@@ -9,9 +9,11 @@ import {
   type CuttingDialog,
 } from './dialogs';
 import { button, el, setAttr, setText } from './dom';
+import { createFriendScreen } from './friendView';
 import type { UIBindings, UIHandle, ViewState } from './index';
 import { createModalHost } from './modal';
 import { promptInstall, watchInstall } from './pwa';
+import { openLinkDialog, openNameDialog, openPictureDialog } from './shareDialogs';
 import { describeAncestry, describeLook } from './text';
 import { freeSlots, selectedPlant, sillView, type SlotView } from './viewModel';
 import './styles.css';
@@ -151,6 +153,7 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
   root.append(app);
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let friend: HTMLElement | null = null;
   const unwatchInstall = watchInstall((available) => {
     installButton.hidden = !available;
   });
@@ -386,6 +389,20 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
       toastTimer = setTimeout(() => {
         toastBox.textContent = '';
       }, TOAST_MS);
+    },
+    askName: (current, maxLength, onSubmit) => openNameDialog(modals, current, maxLength, onSubmit),
+    showLink: (url) => openLinkDialog(modals, url),
+    offerPicture: (onShare, onSave) => openPictureDialog(modals, onShare, onSave),
+    showFriend(view) {
+      friend?.remove();
+      friend = null;
+      page.hidden = view !== null;
+      if (!view) return null;
+      const screen = createFriendScreen(view);
+      friend = screen.node;
+      app.insertBefore(friend, toastBox);
+      screen.focus();
+      return screen.canvas;
     },
     destroy() {
       clearTimeout(toastTimer);
