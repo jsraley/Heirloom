@@ -12,7 +12,7 @@ import {
   toPlant,
   wrapAngle,
 } from './geometry';
-import { nodeAt } from './index';
+import { drawPlant, nodeAt } from './index';
 
 const options: RenderOptions = { scale: 10, originX: 400, originY: 500, time: 0, drawPot: true };
 const fixtures = Object.entries(allFixtures);
@@ -134,6 +134,63 @@ describe('plantBounds', () => {
       expect(p1.x).toBeLessThanOrEqual(b.maxX);
       expect(p1.y).toBeLessThanOrEqual(b.maxY);
     }
+  });
+});
+
+describe('plantBounds and escaping roots', () => {
+  /** A pot of roots only: no stems or leaves. (Roots draw with the pot, whose points are inside anyway.) */
+  const rootsOnly = (seed: number, size: number): PlantState => {
+    const p = structuredClone(allFixtures.rootBound);
+    p.genes = { ...p.genes, seed };
+    p.pot = { size, facing: 1 };
+    p.structure = { ...p.structure, nodes: p.structure.nodes.filter((n) => n.parent === null) };
+    p.structure.rootFullness = 1.6;
+    return p;
+  };
+  const rootPoints = (plant: PlantState) => {
+    const o = { ...options, drawPot: true };
+    const points: { x: number; y: number }[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get:
+        (_t, key: string) =>
+        (...args: number[]) => {
+          if (key === 'moveTo' || key === 'lineTo') points.push({ x: args[0]!, y: args[1]! });
+          if (key === 'bezierCurveTo' || key === 'quadraticCurveTo') {
+            for (let i = 0; i + 1 < args.length; i += 2)
+              points.push({ x: args[i]!, y: args[i + 1]! });
+          }
+        },
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    drawPlant(ctx, plant, fixtureSpecies, o);
+    return points.map((pt) => toPlant(pt, o, 1));
+  };
+
+  it('contains every root point, for many seeds and every pot size', () => {
+    let checked = 0;
+    for (let size = 1; size <= 5; size++) {
+      for (let seed = 0; seed < 40; seed++) {
+        const plant = rootsOnly(seed * 7919, size);
+        const b = plantBounds(plant, layout(plant));
+        for (const pt of rootPoints(plant)) {
+          expect(pt.x).toBeGreaterThanOrEqual(b.minX);
+          expect(pt.x).toBeLessThanOrEqual(b.maxX);
+          expect(pt.y).toBeGreaterThanOrEqual(b.minY);
+          expect(pt.y).toBeLessThanOrEqual(b.maxY);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('only widens the bounds once roots show', () => {
+    const plant = rootsOnly(1, 1);
+    const full = plantBounds(plant, layout(plant));
+    plant.structure.rootFullness = 0.9;
+    const none = plantBounds(plant, layout(plant));
+    expect(full.maxX).toBeGreaterThan(none.maxX);
+    expect(full.minY).toBeLessThanOrEqual(none.minY);
   });
 });
 

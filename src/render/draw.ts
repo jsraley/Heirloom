@@ -19,6 +19,7 @@ import {
 import {
   JITTER,
   layoutPlant,
+  ROOTS,
   potShape,
   toCanvas,
   type FlowerPlacement,
@@ -239,8 +240,11 @@ function drawRoots(v: View, plant: PlantState): void {
   const root = (start: Point, dx: number, dy: number) => {
     const points = [start];
     let p = start;
-    for (let i = 1; i <= 5; i++) {
-      p = { x: p.x + dx / 5 + r.range(-0.35, 0.35), y: p.y + dy / 5 + r.range(-0.2, 0.2) };
+    for (let i = 1; i <= ROOTS.steps; i++) {
+      p = {
+        x: p.x + dx / ROOTS.steps + r.range(-ROOTS.jitterX, ROOTS.jitterX),
+        y: p.y + dy / ROOTS.steps + r.range(-ROOTS.jitterY, ROOTS.jitterY),
+      };
       points.push(p);
     }
     stroke(v, points, shade(ROOT, -0.3), width + v.line);
@@ -250,11 +254,23 @@ function drawRoots(v: View, plant: PlantState): void {
   for (let i = 0; i < count; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     // Curling over the soil, then spilling down the outside of the pot.
-    root({ x: side * r.range(0.15, 0.6) * top, y: r.range(0.4, 0.8) }, side * top * 0.5, -0.3);
+    root(
+      { x: side * r.range(0.15, ROOTS.soilStart) * top, y: r.range(0.4, ROOTS.soilStartY) },
+      side * top * ROOTS.soilReach,
+      -0.3,
+    );
     if (i < count - 1) {
-      root({ x: side * top * r.range(0.85, 0.98), y: 0.2 }, side * 0.6, -r.range(2, 5) * amount);
+      root(
+        { x: side * top * r.range(0.85, ROOTS.rimStart), y: ROOTS.rimStartY },
+        side * ROOTS.rimReach,
+        -r.range(2, ROOTS.rimDropMax) * amount,
+      );
     }
-    root({ x: r.range(-1.2, 1.2), y: -pot.height }, side * r.range(1, 4), -r.range(0.6, 2));
+    root(
+      { x: r.range(-ROOTS.holeStart, ROOTS.holeStart), y: -pot.height },
+      side * r.range(1, ROOTS.holeReachMax),
+      -r.range(0.6, ROOTS.holeDropMax),
+    );
   }
 }
 

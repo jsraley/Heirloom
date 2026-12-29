@@ -280,10 +280,61 @@ export interface Bounds {
 }
 
 /** A box, in the plant frame, holding the whole drawing including pot and roots. */
+/**
+ * How escaping roots are drawn (drawRoots in draw.ts), in cm. Shared so
+ * plantBounds can make room for them.
+ */
+export const ROOTS = {
+  steps: 5,
+  /** Random wobble per step. */
+  jitterX: 0.35,
+  jitterY: 0.2,
+  /** Roots curling over the soil: start up to 0.6, reach 0.5 of the pot's top half-width. */
+  soilStart: 0.6,
+  soilReach: 0.5,
+  soilStartY: 0.8,
+  /** Roots spilling over the rim: start at up to 0.98 of the half-width, 0.6 cm out. */
+  rimStart: 0.98,
+  rimReach: 0.6,
+  rimStartY: 0.2,
+  /** Rim roots hang 2–5 cm down (times how much root shows, at most 1). */
+  rimDropMax: 5,
+  /** Roots from the drainage hole: start within ±1.2 cm, reach 1–4 cm out, 0.6–2 cm down. */
+  holeStart: 1.2,
+  holeReachMax: 4,
+  holeDropMax: 2,
+  /** Room for the stroke (width plus outline). */
+  strokeMargin: 0.5,
+} as const;
+
+/** How far escaping roots can reach, so snapshots don't crop them. */
+function rootReach(topHalf: number, potHeight: number) {
+  const wobbleX = ROOTS.steps * ROOTS.jitterX + ROOTS.strokeMargin;
+  const wobbleY = ROOTS.steps * ROOTS.jitterY + ROOTS.strokeMargin;
+  const x = Math.max(
+    topHalf * (ROOTS.soilStart + ROOTS.soilReach),
+    topHalf * ROOTS.rimStart + ROOTS.rimReach,
+    ROOTS.holeStart + ROOTS.holeReachMax,
+  );
+  return {
+    x: x + wobbleX,
+    top: ROOTS.soilStartY + wobbleY,
+    bottom: Math.min(-potHeight - ROOTS.holeDropMax, ROOTS.rimStartY - ROOTS.rimDropMax) - wobbleY,
+  };
+}
+
 export function plantBounds(plant: PlantState, layout: Layout): Bounds {
   const pot = potShape(plant.pot.size);
   const half = pot.topWidth / 2 + 1.5;
   const b: Bounds = { minX: -half, maxX: half, minY: -pot.height - 3, maxY: 1.5 };
+  // Roots show once the pot is full (visibleRoots in appearance.ts).
+  if (plant.structure.rootFullness >= 1) {
+    const reach = rootReach(pot.topWidth / 2, pot.height);
+    b.minX = Math.min(b.minX, -reach.x);
+    b.maxX = Math.max(b.maxX, reach.x);
+    b.minY = Math.min(b.minY, reach.bottom);
+    b.maxY = Math.max(b.maxY, reach.top);
+  }
   const include = (p: Point, margin: number) => {
     b.minX = Math.min(b.minX, p.x - margin);
     b.maxX = Math.max(b.maxX, p.x + margin);
