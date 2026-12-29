@@ -54,6 +54,8 @@ export interface UIHandle {
   askName(current: string, maxLength: number, onSubmit: (name: string) => void): void;
   /** Show a link for the player to copy by hand. */
   showLink(url: string): void;
+  /** A picture is ready: offer a button to share it, and one to save it. */
+  offerPicture(onShare: () => void, onSave: () => void): void;
   /**
    * Show a friend's plant in place of the game, or go back with null. Returns
    * the canvas to draw it on.

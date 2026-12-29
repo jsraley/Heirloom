@@ -13,7 +13,7 @@ import { createFriendScreen } from './friendView';
 import type { UIBindings, UIHandle, ViewState } from './index';
 import { createModalHost } from './modal';
 import { promptInstall, watchInstall } from './pwa';
-import { openLinkDialog, openNameDialog } from './shareDialogs';
+import { openLinkDialog, openNameDialog, openPictureDialog } from './shareDialogs';
 import { describeAncestry, describeLook } from './text';
 import { freeSlots, selectedPlant, sillView, type SlotView } from './viewModel';
 import './styles.css';
@@ -392,6 +392,7 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
     },
     askName: (current, maxLength, onSubmit) => openNameDialog(modals, current, maxLength, onSubmit),
     showLink: (url) => openLinkDialog(modals, url),
+    offerPicture: (onShare, onSave) => openPictureDialog(modals, onShare, onSave),
     showFriend(view) {
       friend?.remove();
       friend = null;

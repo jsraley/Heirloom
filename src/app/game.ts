@@ -323,11 +323,15 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
   persist();
   refresh();
-  document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('pagehide', saveNow);
-  window.addEventListener('storage', onStorage);
-  frameId = requestAnimationFrame(frame);
-  sharing.start();
+  // Saving can stop the game (reset or upgraded elsewhere): then start nothing,
+  // since stop() has already run and wouldn't remove it.
+  if (!stopped) {
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('storage', onStorage);
+    frameId = requestAnimationFrame(frame);
+    sharing.start();
+  }
 
   return () => {
     stop();

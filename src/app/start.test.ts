@@ -18,6 +18,7 @@ import { buildShareUrl, parseShareHash } from '../share';
 import * as sim from '../sim';
 import { getSpecies } from '../species';
 import { fitPlant } from './fit';
+import { REVISION_KEY } from './game';
 import { start, type StartOptions } from './index';
 import { NAME_ASKED_KEY } from './sharing';
 
@@ -578,6 +579,32 @@ describe('sharing', () => {
     expect($<HTMLInputElement>('input[name="link"]').value).toContain('#c=');
   });
 
+  it('starts nothing, links included, if the game stops while starting', () => {
+    const storage = twoPots();
+    const hash = cuttingHash(storage);
+    // Another tab upgrades the save while this one catches up at start-up.
+    real += HOUR_MS;
+    const tick = sim.tick;
+    let once = true;
+    vi.spyOn(sim, 'tick').mockImplementation((...args) => {
+      if (once) {
+        once = false;
+        storage.setItem(
+          SAVE_KEY,
+          JSON.stringify({ formatVersion: FORMAT_VERSION + 1, player: { id: 'p' }, plants: [] }),
+        );
+        storage.setItem(REVISION_KEY, '999');
+      }
+      return tick(...args);
+    });
+    boot(storage);
+    expect(root.textContent).toContain('Please reload');
+    expect(frames.size).toBe(0);
+    visit(hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(dialog('cutting')).toBeNull();
+  });
+
   it('plants a cutting link in the free pot and clears the hash', () => {
     const storage = twoPots();
     visit(cuttingHash(storage));
@@ -745,6 +772,23 @@ describe('sharing', () => {
       await settle();
       const data = share.mock.calls[0]![0] as ShareData;
       expect(data.files![0]!.type).toBe('image/png');
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it('offers a second tap when the browser refuses a share that came too late', async () => {
+      const refused = Object.assign(new Error('no gesture'), { name: 'NotAllowedError' });
+      share.mockRejectedValueOnce(refused);
+      stubNavigator({ share, canShare: () => true });
+      vi.spyOn(render, 'renderToPNG').mockResolvedValue(png);
+      boot(memoryStorage());
+      shareFromPlant('png');
+      await settle();
+      expect(download).not.toHaveBeenCalled();
+      expect(dialog('picture')).not.toBeNull();
+      click('[data-dialog="picture"] .hl-primary');
+      await settle();
+      expect(share).toHaveBeenCalledTimes(2);
+      expect(dialog('picture')).toBeNull();
       expect(download).not.toHaveBeenCalled();
     });
 

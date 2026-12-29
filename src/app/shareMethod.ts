@@ -41,7 +41,17 @@ export async function shareLink(
   return 'manual';
 }
 
-export type FileOutcome = 'shared' | 'downloaded' | 'cancelled';
+/**
+ * 'needs-tap': the browser refused because the tap that asked was used up while
+ * the picture was made (Safari). Sharing has to wait for another tap.
+ */
+export type FileOutcome = 'shared' | 'downloaded' | 'cancelled' | 'needs-tap';
+
+const wasRefused = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'name' in error &&
+  error.name === 'NotAllowedError';
 
 export async function shareFile(
   target: ShareTarget,
@@ -55,6 +65,7 @@ export async function shareFile(
       return 'shared';
     } catch (error) {
       if (wasCancelled(error)) return 'cancelled';
+      if (wasRefused(error)) return 'needs-tap';
     }
   }
   download(file);

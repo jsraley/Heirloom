@@ -40,13 +40,17 @@ describe('shareFile', () => {
     expect(download).toHaveBeenCalledWith(file);
   });
 
-  it('downloads when the share sheet fails, but not when cancelled', async () => {
+  it('downloads when the share sheet fails, but not when cancelled or refused', async () => {
     const download = vi.fn();
     const share = vi.fn().mockRejectedValueOnce(failure('AbortError'));
     const target = { share, canShare: () => true };
     expect(await shareFile(target, file, download)).toBe('cancelled');
-    expect(download).not.toHaveBeenCalled();
+    // Refused: the tap was used up while the picture was made. Ask for another.
     share.mockRejectedValueOnce(failure('NotAllowedError'));
+    expect(await shareFile(target, file, download)).toBe('needs-tap');
+    expect(download).not.toHaveBeenCalled();
+    share.mockRejectedValueOnce(failure('DataError'));
     expect(await shareFile(target, file, download)).toBe('downloaded');
+    expect(download).toHaveBeenCalledTimes(1);
   });
 });

@@ -45,6 +45,31 @@ export function openNameDialog(
   name.select();
 }
 
+/** A picture is ready but needs a fresh tap to share (Safari). */
+export function openPictureDialog(
+  modals: ModalHost,
+  onShare: () => void,
+  onSave: () => void,
+): void {
+  const choose = (action: () => void) => () => {
+    modals.close();
+    action();
+  };
+  modals.open({
+    kind: 'picture',
+    title: 'Your picture is ready',
+    content: [
+      el(
+        'div',
+        { class: 'hl-row' },
+        button('Save', choose(onSave), { class: 'hl-button hl-quiet' }),
+        button('Share', choose(onShare), { class: 'hl-button hl-primary' }),
+      ),
+    ],
+    dismissible: true,
+  });
+}
+
 /** For when the link can be neither shared nor copied: show it, selected. */
 export function openLinkDialog(modals: ModalHost, url: string): void {
   const field = el('input', {

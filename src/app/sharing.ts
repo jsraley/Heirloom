@@ -169,6 +169,10 @@ export function createSharing(context: SharingContext): Sharing {
     });
   }
 
+  function said(outcome: string): void {
+    if (outcome === 'downloaded') ui.toast('Picture saved.');
+  }
+
   async function exportPicture(plantId: PlantId | null): Promise<void> {
     const save = context.getSave();
     const plant = plantId === null ? undefined : findPlant(save, plantId);
@@ -180,6 +184,16 @@ export function createSharing(context: SharingContext): Sharing {
       });
       const outcome = await shareFile(navigator, file, downloadFile);
       if (outcome === 'downloaded') ui.toast('Picture saved.');
+      else if (outcome === 'needs-tap') {
+        // Each button is a fresh tap, so sharing from it is allowed.
+        ui.offerPicture(
+          () => void shareFile(navigator, file, downloadFile).then(said),
+          () => {
+            downloadFile(file);
+            said('downloaded');
+          },
+        );
+      }
     } catch (error) {
       console.error('Making a picture failed', error);
       ui.toast('The picture couldn’t be made.');
