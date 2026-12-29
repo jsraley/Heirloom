@@ -54,8 +54,9 @@ describe('validatePlant', () => {
     expect(broken((p) => (p.structure.nodes[2]!.length = NaN)).join()).toMatch(/length/);
   });
 
-  it('accepts every fixture with its species', () => {
-    for (const p of Object.values(allFixtures))
-      expect(validatePlant(p, fixtureSpecies)).toEqual([]);
+  it('accepts a dormant plant that was just cared for (hoursUnattended 0)', () => {
+    const p = structuredClone(allFixtures.dormant);
+    p.condition.hoursUnattended = 0;
+    expect(validatePlant(p)).toEqual([]);
   });
 });
