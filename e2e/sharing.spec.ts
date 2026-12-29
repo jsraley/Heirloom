@@ -1,7 +1,4 @@
-/**
- * Flows still being built. Each is test.fixme until its task merges; expect to
- * adjust wording and selectors to what that task actually built.
- */
+/** Sharing (Task 2B, #21): cutting and view links between profiles, and pictures. */
 import type { Browser, Page } from '@playwright/test';
 import { button, expect, openPlant, openWithSave, readPlant, readSave } from './support';
 import { seededSave, sill, test, watchErrors } from './support';
@@ -31,15 +28,13 @@ async function shareFromSeededPlant(page: Page, kind: 'cutting' | 'view'): Promi
   return copyLink(page, kind);
 }
 
-// Waits for Task 2B (#21): sharing flows.
-test.fixme('taking a cutting gives a link', async ({ page }) => {
+test('taking a cutting gives a link', async ({ page }) => {
   const link = await shareFromSeededPlant(page, 'cutting');
   expect(link).toContain('/Heirloom/');
   expect(link).toMatch(/#c=[\w-]+$/);
 });
 
-// Waits for Task 2B (#21).
-test.fixme('a cutting link opened in a new profile can be planted', async ({
+test('a cutting link opened in a new profile can be planted', async ({
   page,
   browser,
   consoleErrors,
@@ -62,20 +57,26 @@ test.fixme('a cutting link opened in a new profile can be planted', async ({
   await friend.context().close();
 });
 
-// Waits for Task 2B (#21).
-test.fixme('a cutting link with no free pot says so', async ({ page, browser, consoleErrors }) => {
+test('a cutting link with no free pot says so', async ({ page, browser, consoleErrors }) => {
   const link = await shareFromSeededPlant(page, 'cutting');
 
   const friend = await newProfile(browser, consoleErrors);
-  await friend.goto(link);
+  // Both unlocked pots are taken, and no milestone unlocks another on opening.
+  const full = seededSave({ unlocked: 2, plant: { id: 'friendPlant1' } });
+  const [first] = full.plants;
+  const [, slot] = full.windowsill.slots;
+  if (!first || !slot) throw new Error('The seeded save has no plant or second pot');
+  const second = { ...structuredClone(first), id: 'friendPlant2' };
+  full.plants.push(second);
+  slot.plantId = second.id;
+  await openWithSave(friend, full, link);
   const dialog = friend.getByRole('dialog', { name: /plant this cutting/i });
   await expect(dialog).toContainText('there is no room');
   await expect(dialog.getByRole('button', { name: 'Plant it' })).toBeDisabled();
   await friend.context().close();
 });
 
-// Waits for Task 2B (#21).
-test.fixme('a view link shows the plant read-only', async ({ page, browser, consoleErrors }) => {
+test('a view link shows the plant read-only', async ({ page, browser, consoleErrors }) => {
   const link = await shareFromSeededPlant(page, 'view');
   const shared = await readPlant(page);
 
@@ -89,8 +90,7 @@ test.fixme('a view link shows the plant read-only', async ({ page, browser, cons
   await friend.context().close();
 });
 
-// Waits for Task 2B (#21).
-test.fixme('a picture of a plant downloads as a PNG', async ({ page }) => {
+test('a picture of a plant downloads as a PNG', async ({ page }) => {
   await openWithSave(page, seededSave());
   await openPlant(page);
   await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
@@ -101,8 +101,7 @@ test.fixme('a picture of a plant downloads as a PNG', async ({ page }) => {
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
 });
 
-// Waits for Task 2B (#21).
-test.fixme('a picture of the windowsill downloads as a PNG', async ({ page }) => {
+test('a picture of the windowsill downloads as a PNG', async ({ page }) => {
   await openWithSave(page, seededSave());
   await expect(sill(page)).toBeVisible();
   await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
@@ -110,4 +109,48 @@ test.fixme('a picture of the windowsill downloads as a PNG', async ({ page }) =>
   const download = page.waitForEvent('download');
   await page.locator('[data-action="sill-png"]').click();
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
+});
+
+// Owner decision: a new player arriving with a friend's link gets the cutting
+// as their first plant, in place of the starter.
+test('a new player arriving with a cutting link plants it as their first plant', async ({
+  page,
+  browser,
+  consoleErrors,
+}) => {
+  const link = await shareFromSeededPlant(page, 'cutting');
+  const parent = await readPlant(page);
+
+  const friend = await newProfile(browser, consoleErrors);
+  await friend.goto(link);
+  const dialog = friend.getByRole('dialog', { name: /plant this cutting/i });
+  await expect(dialog).toBeVisible();
+  expect((await readSave(friend)).plants).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Plant it' }).click();
+
+  await expect(friend.locator('[data-plant]')).toHaveCount(1);
+  const save = await readSave(friend);
+  expect(save.plants[0]?.lineage[0]?.plantId).toBe(parent.id);
+  expect(save.windowsill.slots[0]?.plantId).toBe(save.plants[0]?.id);
+  await friend.context().close();
+});
+
+test('a new player arriving with a view link can take a cutting as their first plant', async ({
+  page,
+  browser,
+  consoleErrors,
+}) => {
+  const link = await shareFromSeededPlant(page, 'view');
+  const shared = await readPlant(page);
+
+  const friend = await newProfile(browser, consoleErrors);
+  await friend.goto(link);
+  await friend.getByRole('button', { name: 'Take a cutting' }).click();
+  const dialog = friend.getByRole('dialog', { name: /plant this cutting/i });
+  await dialog.getByRole('button', { name: 'Plant it' }).click();
+
+  await expect(friend.locator('[data-plant]')).toHaveCount(1);
+  const save = await readSave(friend);
+  expect(save.plants[0]?.lineage[0]?.plantId).toBe(shared.id);
+  await friend.context().close();
 });
