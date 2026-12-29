@@ -10,7 +10,7 @@ import {
 } from './dialogs';
 import { button, el, setAttr, setText } from './dom';
 import { createFriendScreen } from './friendView';
-import type { UIBindings, UIHandle, ViewState } from './index';
+import type { ToastAction, UIBindings, UIHandle, ViewState } from './index';
 import { createModalHost } from './modal';
 import { promptInstall, watchInstall } from './pwa';
 import { openLinkDialog, openNameDialog, openPictureDialog } from './shareDialogs';
@@ -155,6 +155,8 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
   root.append(app);
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The button on the toast showing now, if any. */
+  let toastAction: ToastAction | null = null;
   let friend: HTMLElement | null = null;
   const unwatchInstall = watchInstall((available) => {
     installButton.hidden = !available;
@@ -386,11 +388,20 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
       devPanel.hidden = !next.dev;
     },
     toast(message, action) {
-      clearTimeout(toastTimer);
       const clear = () => {
         clearTimeout(toastTimer);
+        toastAction = null;
         toastBox.replaceChildren();
       };
+      if (!action && toastAction) {
+        // A plain message mustn't take away a button still in use (Undo): show
+        // it beside the button, which keeps the time it has left.
+        const text = toastBox.querySelector('span');
+        if (text) text.textContent = message;
+        return;
+      }
+      clearTimeout(toastTimer);
+      toastAction = action ?? null;
       if (action) {
         const run = button(
           action.label,

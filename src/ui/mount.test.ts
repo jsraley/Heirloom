@@ -326,6 +326,19 @@ describe('dev panel, toast, install and destroy', () => {
     expect($('.hl-toast').textContent).toBe('');
   });
 
+  it('keeps a toast’s button, and its time, when a plain message comes', () => {
+    vi.useFakeTimers();
+    ui.toast('Pruned.', { label: 'Undo', run: vi.fn() });
+    vi.advanceTimersByTime(TOAST_MS);
+    ui.toast('Link copied');
+    expect($('.hl-toast').textContent).toContain('Link copied');
+    expect(root.querySelector('[data-action="toast-action"]')).not.toBeNull();
+    vi.advanceTimersByTime(ACTION_TOAST_MS - TOAST_MS);
+    expect($('.hl-toast').textContent).toBe('');
+    ui.toast('Link copied');
+    expect(root.querySelector('[data-action="toast-action"]')).toBeNull();
+  });
+
   it('offers to install once the browser allows it', () => {
     registerPWA({ serviceWorker: false });
     expect(document.head.querySelector('link[rel="manifest"]')?.getAttribute('href')).toMatch(

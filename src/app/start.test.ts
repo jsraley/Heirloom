@@ -304,6 +304,50 @@ describe('start', () => {
       expect(plantIn(storage).condition.soilMoisture).toBe(watered);
     });
 
+    it('still says saving failed when that happened on the repot', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const storage = memoryStorage();
+      boot(storage);
+      openPlant();
+      storage.setItem = () => {
+        throw new Error('quota');
+      };
+      click('[data-action="repot"]');
+      expect(toast()).toContain('Repotted.');
+      expect(toast()).toMatch(/can’t be saved/);
+      expect(root.querySelector('[data-action="toast-action"]')).not.toBeNull();
+    });
+
+    it('refuses, rather than leave the plant behind in time, if it can’t be simulated', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const storage = memoryStorage();
+      boot(storage);
+      openPlant();
+      const size = plantIn(storage).pot.size;
+      click('[data-action="repot"]');
+      vi.spyOn(sim, 'tick').mockImplementation(() => {
+        throw new Error('boom');
+      });
+      real += HOUR_MS;
+      undo();
+      expect(plantIn(storage).pot.size).toBe(size + 1);
+      expect(toast()).toContain('That couldn’t be undone.');
+    });
+
+    it('keeps the Undo button when another message comes up', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      openPlant();
+      const size = plantIn(storage).pot.size;
+      click('[data-action="repot"]');
+      // Any other message: here, an unknown share link.
+      window.history.replaceState(null, '', '/#c=AWNub3QtYS1yZWFsLWxpbms');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      expect(toast()).not.toContain('Repotted.');
+      undo();
+      expect(plantIn(storage).pot.size).toBe(size);
+    });
+
     it('is not offered for watering', () => {
       const storage = memoryStorage();
       boot(storage);

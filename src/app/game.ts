@@ -42,6 +42,8 @@ import { createSharing } from './sharing';
  */
 export const REVISION_KEY = 'heirloom:save:rev';
 
+const SAVE_FAILED = 'Your progress can’t be saved on this device.';
+
 export interface GameOptions {
   storage: KeyValueStorage;
   clock: Clock;
@@ -252,7 +254,9 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     if (!undo || stopped) return;
     const offered: Undo = undo;
     lastUndo = offered;
-    ui.toast(done, {
+    // If saving just failed, say so here too: this toast replaces that warning.
+    const message = saveFailing ? `${done} ${SAVE_FAILED}` : done;
+    ui.toast(message, {
       label: 'Undo',
       run: () => {
         if (lastUndo === offered) restore(offered);
@@ -268,8 +272,16 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     act(() => {
       if (!findPlant(file, undo.plantId)) return null;
       const alone = { ...file, plants: [undo.before], lastSimulatedAt: undo.at };
-      const caughtUp = catchUp(alone, file.lastSimulatedAt, simulation).plants[0];
-      return caughtUp ? replacePlant(file, caughtUp) : null;
+      // A plant that can't be simulated would come back stuck at `at`, behind
+      // the save's time for good: then refuse the undo instead.
+      let failed = false;
+      const caughtUp = catchUp(alone, file.lastSimulatedAt, {
+        ...simulation,
+        onPlantError: () => {
+          failed = true;
+        },
+      }).plants[0];
+      return caughtUp && !failed ? replacePlant(file, caughtUp) : null;
     }, 'That couldn’t be undone.');
   }
 
@@ -322,7 +334,7 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
       if (saveFailing) return;
       saveFailing = true;
       console.warn('Saving failed', error);
-      ui.toast('Your progress can’t be saved on this device.');
+      ui.toast(SAVE_FAILED);
     }
   }
 
