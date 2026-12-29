@@ -40,6 +40,11 @@ export interface SharingContext {
    */
   change(change: (save: SaveFile) => SaveFile | null, failure: string): void;
   setPendingCutting(cutting: CuttingPayload | null): void;
+  /**
+   * A link's offer or view may have just ended (see `Sharing.busy`). The game
+   * gives an empty windowsill its starter then.
+   */
+  linkEnded(): void;
   /** Go back from a plant to the windowsill. */
   showSill(): void;
 }
@@ -53,6 +58,8 @@ export interface Sharing {
   declineCutting(): void;
   /** Open any link in the address bar, now and whenever it changes. */
   start(): void;
+  /** A cutting is on offer or a friend's plant is on screen. */
+  busy(): boolean;
   /** Draw a friend's plant, if one is on screen. `time` is in seconds. */
   draw(time: number): void;
   destroy(): void;
@@ -94,12 +101,18 @@ export function createSharing(context: SharingContext): Sharing {
       onLeave: () => {
         clearHash();
         leaveView();
+        context.linkEnded();
       },
     });
     if (canvas) friend = { plant, canvas };
   }
 
   function open(hash: string): void {
+    openLink(hash);
+    context.linkEnded();
+  }
+
+  function openLink(hash: string): void {
     const link = openedLink(hash);
     if (link?.kind === 'error') {
       // Whatever is on screen stays; only the bad link goes.
@@ -230,13 +243,17 @@ export function createSharing(context: SharingContext): Sharing {
       clearHash();
       if (friend) leaveView();
       ui.toast(`${planted.name} is planted.`);
+      context.linkEnded();
     },
 
     declineCutting() {
       offer(null);
       // Declining a cutting taken from a view goes back to the view.
       if (!friend) clearHash();
+      context.linkEnded();
     },
+
+    busy: () => pending !== null || friend !== null,
 
     start() {
       window.addEventListener('hashchange', onHashChange);

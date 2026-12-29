@@ -163,9 +163,11 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
     },
     setPendingCutting: (cutting) => {
       pendingCutting = cutting;
-      // The offer is over. If it wasn't planted, an empty sill gets its starter.
-      if (cutting === null && file.plants.length === 0) giveStarter();
-      else refresh();
+      refresh();
+    },
+    linkEnded: () => {
+      // Nothing from the link was planted: an empty sill gets its starter now.
+      if (!sharing.busy() && file.plants.length === 0) giveStarter();
     },
   });
 
@@ -330,9 +332,11 @@ export function runGame(root: HTMLElement, options: GameOptions): () => void {
   // Catch up first: a starter added to an old, empty save must not be aged
   // through the time the game was closed.
   advance();
-  // Someone arriving with a friend's cutting gets it as their first plant, in
-  // the first pot, instead of a starter. If they decline it, the starter comes then.
-  if (openedLink(window.location.hash)?.kind !== 'cutting') {
+  // Someone arriving with a friend's link (a cutting, or a plant to view and
+  // take a cutting from) can make that cutting their first plant, in the first
+  // pot. The starter waits until the link is done with (see linkEnded).
+  const arrival = openedLink(window.location.hash)?.kind;
+  if (arrival !== 'cutting' && arrival !== 'showcase') {
     file = addStarterPlant(file, { id: newId(), random: options.random, now: clock.now() });
   }
   persist();

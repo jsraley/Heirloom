@@ -643,6 +643,34 @@ describe('sharing', () => {
       expect(stored(storage).plants).toHaveLength(1);
     });
 
+    it('lets a view link arrival plant a cutting of the friend’s plant first', () => {
+      const storage = memoryStorage();
+      visit(showcaseHash());
+      boot(storage);
+      expect(stored(storage).plants).toHaveLength(0);
+      expect(root.querySelector('.hl-friend')).not.toBeNull();
+      click('[data-action="take-cutting"]');
+      accept();
+      const file = stored(storage);
+      expect(file.plants).toHaveLength(1);
+      expect(file.plants[0]!.generation).toBe(1);
+      expect(file.windowsill.slots[0]!.plantId).toBe(file.plants[0]!.id);
+    });
+
+    it('gives a view link arrival the starter when they leave the view', () => {
+      const storage = memoryStorage();
+      visit(showcaseHash());
+      boot(storage);
+      // Declining a cutting goes back to the view: still no starter.
+      click('[data-action="take-cutting"]');
+      decline();
+      expect(stored(storage).plants).toHaveLength(0);
+      click('[data-action="leave-view"]');
+      const file = stored(storage);
+      expect(file.plants).toHaveLength(1);
+      expect(file.plants[0]!.generation).toBe(0);
+    });
+
     it('keeps the pot free if the page closes first, and offers the cutting again', () => {
       const hash = arrivalHash();
       const storage = memoryStorage();
