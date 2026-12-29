@@ -19,6 +19,8 @@ import { freeSlots, selectedPlant, sillView, type SlotView } from './viewModel';
 import './styles.css';
 
 export const TOAST_MS = 3500;
+/** Long enough to notice a mistake and reach for the button. */
+export const ACTION_TOAST_MS = 8000;
 const TIME_MULTIPLIERS = [1, 10, 60, 600, 3600];
 const SKIP_HOURS = [1, 6, 24];
 /** How far the keyboard pruning cursor moves per arrow press, as a fraction of the canvas. */
@@ -383,12 +385,26 @@ export function createUI(root: HTMLElement, bindings: UIBindings): UIHandle {
       if (next.pendingCutting) updateCutting(next);
       devPanel.hidden = !next.dev;
     },
-    toast(message) {
+    toast(message, action) {
       clearTimeout(toastTimer);
-      toastBox.textContent = message;
-      toastTimer = setTimeout(() => {
-        toastBox.textContent = '';
-      }, TOAST_MS);
+      const clear = () => {
+        clearTimeout(toastTimer);
+        toastBox.replaceChildren();
+      };
+      if (action) {
+        const run = button(
+          action.label,
+          () => {
+            clear();
+            action.run();
+          },
+          { class: 'hl-toast-action', 'data-action': 'toast-action' },
+        );
+        toastBox.replaceChildren(el('span', {}, message), run);
+      } else {
+        toastBox.textContent = message;
+      }
+      toastTimer = setTimeout(clear, action ? ACTION_TOAST_MS : TOAST_MS);
     },
     askName: (current, maxLength, onSubmit) => openNameDialog(modals, current, maxLength, onSubmit),
     showLink: (url) => openLinkDialog(modals, url),

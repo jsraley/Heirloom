@@ -230,6 +230,89 @@ describe('start', () => {
     expect(after.structure.nodes).toHaveLength(plant.structure.nodes.length - 1);
   });
 
+  describe('undo', () => {
+    const undo = () => click('[data-action="toast-action"]');
+
+    it('puts a repotted plant back in its old pot', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      const before = plantIn(storage);
+      openPlant();
+      click('[data-action="repot"]');
+      expect(plantIn(storage).pot.size).toBe(before.pot.size + 1);
+      expect(toast()).toContain('Repotted.');
+      undo();
+      expect(plantIn(storage).pot.size).toBe(before.pot.size);
+      expect(plantIn(storage).structure.rootFullness).toBe(before.structure.rootFullness);
+      expect(root.querySelector('[data-action="toast-action"]')).toBeNull();
+    });
+
+    it('puts a pruned stem back', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      openPlant();
+      const canvas = $<HTMLCanvasElement>('canvas');
+      canvas.width = WIDTH;
+      canvas.height = HEIGHT;
+      frame();
+      const plant = plantIn(storage);
+      const species = getSpecies(plant.speciesId)!;
+      const options = fitPlant(plant, species, { width: WIDTH, height: HEIGHT });
+      const tip = layoutPlant(plant, species, timestamp / 1000).segments.reduce((a, b) =>
+        b.depth > a.depth ? b : a,
+      );
+      const at = toCanvas(bezierPoint(tip, 0.7), options, plant.pot.facing);
+      click('[data-action="prune"]');
+      canvas.dispatchEvent(
+        new MouseEvent('click', { clientX: at.x, clientY: at.y, bubbles: true }),
+      );
+      expect(plantIn(storage).structure.nodes.map((n) => n.id)).not.toContain(tip.nodeId);
+      expect(toast()).toContain('Pruned.');
+      undo();
+      expect(plantIn(storage).structure.nodes.map((n) => n.id)).toContain(tip.nodeId);
+      expect(validatePlant(plantIn(storage))).toEqual([]);
+    });
+
+    it('keeps the time that passed before the undo', () => {
+      const storage = memoryStorage();
+      boot(storage, { dev: true });
+      const select = $<HTMLSelectElement>('.hl-dev select');
+      select.value = '3600';
+      select.dispatchEvent(new Event('change'));
+      openPlant();
+      const size = plantIn(storage).pot.size;
+      click('[data-action="repot"]');
+      const repottedAt = plantIn(storage).ageHours;
+      // Five real seconds at 3600x: five game hours.
+      frame(5000);
+      undo();
+      const after = plantIn(storage);
+      expect(after.pot.size).toBe(size);
+      expect(after.ageHours - repottedAt).toBeGreaterThan(4.9);
+    });
+
+    it('does nothing once something else has changed the plant', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      const size = plantIn(storage).pot.size;
+      openPlant();
+      click('[data-action="repot"]');
+      click('[data-action="water"]');
+      const watered = plantIn(storage).condition.soilMoisture;
+      undo();
+      expect(plantIn(storage).pot.size).toBe(size + 1);
+      expect(plantIn(storage).condition.soilMoisture).toBe(watered);
+    });
+
+    it('is not offered for watering', () => {
+      const storage = memoryStorage();
+      boot(storage);
+      openPlant();
+      click('[data-action="water"]');
+      expect(root.querySelector('[data-action="toast-action"]')).toBeNull();
+    });
+  });
+
   it('caps the canvas at 2x on a dense screen', () => {
     vi.stubGlobal('devicePixelRatio', 3);
     boot(memoryStorage());
